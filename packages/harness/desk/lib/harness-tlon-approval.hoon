@@ -343,6 +343,16 @@
       ?~(lines ~ t.lines)
       ~['Use /allow, /reject, or /ban with the ID.']
   ==
+::  +asked: what a request asks, as a /pending row words it, without the
+::  id and with a channel as +place-text writes it
+::
+++  asked
+  |=  =approval:t
+  ^-  @t
+  =/  ship  (scot %p who.approval)
+  ?:  ?=(%group -.topic.approval)  (cat 3 'Group invite from ' ship)
+  ?~  place.topic.approval  (cat 3 'DM from ' ship)
+  (rap 3 'Mention in ' (place-text place.topic.approval) ' by ' ship ~)
 ::  +divider: a card's Divider component
 ::
 ++  divider

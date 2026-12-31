@@ -9,7 +9,7 @@
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
-/-  steward-commands, sm=steward-models
+/-  steward-commands, sm=steward-models, hc=harness-command
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -29,7 +29,7 @@
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command, tlon-commands=harness-tlon-commands
-/+  parser=harness-command-parser
+/+  parser=harness-command-parser, command-json=harness-command-json
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
@@ -158,13 +158,20 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?:  ?=([%hosted @ ~] path)  `this
+    ?:  ?=([%completions *] path)
+      =^  cards  state  abet:(completion-watch:due path)
+      [cards this]
     ?.  ?=([%tools @ ~] path)  (on-watch:def path)
     =/  receipt  (~(get by tool-receipts) (slav %uv i.t.path))
     ?~  receipt  `this
     ?:  =(%sending stage.u.receipt)  `this
     [~[[%give %fact ~[path] %noun !>(body.u.receipt)]] this]
   ::
-  ++  on-leave  |=(path `this)
+  ++  on-leave
+    |=  =path
+    ?.  ?=([%completions *] path)  `this
+    =^  cards  state  abet:(completion-left:cor path)
+    [cards this]
   ::
   ++  on-peek
     |=  =path
@@ -1488,6 +1495,98 @@
       %steward-models-reply-1
       !>(`reply:v1:sm`[id token catalog])
   ==
+::
+::  +completion-watch: the values of the live argument a local watch on
+::  /completions/<requester>/<address>/<command>/<sub>.../<index> names,
+::  for the conversation at <address>. Only the owner may read them, as
+::  the models, and a path that names no live argument crashes, which
+::  refuses the watch. The hand's own commands are answered at once; the
+::  head's are read from the head under the watch's path, which a second
+::  watch on the path joins.
+::
+++  completion-watch
+  |=  =path
+  ^+  cor
+  ?>  ?=([%completions @ @ @ @ *] path)
+  ?>  =(`(slav %p i.t.path) owner.policy)
+  ?>  enabled.policy
+  =/  to  (need (place:automation-lib (slav %t i.t.t.path)))
+  =/  names  ;;((list @tas) (snip `(list @ta)`t.t.t.path))
+  =/  index  (slav %ud (rear t.t.t.path))
+  =/  entry  (addressed:command-json commands:hc names index)
+  ?>  &(?=(^ entry) live.u.entry ?=(^ names))
+  ?:  (lien hand-commands:hc |=(=command-entry:hc =(name.command-entry i.names)))
+    (emil (completion-answer path (hand-completions names index)))
+  ?>  head-live
+  ?:  (~(has by wex.bowl) path our.bowl %harness)  cor
+  =/  [sid=@t *]  (lane-for to)
+  %-  emit
+  [%pass path %agent [our.bowl %harness] %watch [%completions (@ta sid) t.t.t.path]]
+::  +hand-completions: the values of a live argument of the hand's own
+::  commands
+::
+++  hand-completions
+  |=  [names=(list @tas) index=@ud]
+  ^-  completions:hc
+  =/  ships
+    |=  held=(set @p)
+    (turn (sort ~(tap in held) lth) |=(who=@p `completion:hc`[[%ship who] '']))
+  ?+    [names index]  ~|([%no-completion-source names index] !!)
+      ?([[%allow ~] %1] [[%reject ~] %1] [[%ban ~] %1])
+    %+  turn  (oldest:ask approvals)
+    |=([id=@t =approval:t] `completion:hc`[[%word id] (asked:ask approval)])
+  ::
+    [[%unban ~] %1]  (ships blocked-ships:messenger)
+  ::
+      [[%revoke ~] %1]
+    %-  ships
+    %+  roll  ~(val by channel-grants.policy)
+    |=([held=(set @p) all=_dm-grants.policy] (~(uni in all) held))
+  ==
+::  The most values one answer carries.
+::
+++  completion-limit  1.024
+::  A completion watch's one answer, after which it ends.
+::
+++  completion-answer
+  |=  [=path values=completions:hc]
+  ^-  (list card)
+  :~  [%give %fact ~[path] %json !>((completions:command-json (scag completion-limit values)))]
+      [%give %kick ~[path] ~]
+  ==
+::  +agent-completion: the head's answer to the read the watches on the
+::  wire's path wait on. Values are their answer; the head's reason for
+::  none, its refusal or a kick without an answer ends them with none.
+::
+++  agent-completion
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  =/  leave=card  [%pass wire %agent [our.bowl %harness] %leave ~]
+  =/  none=card  [%give %kick ~[wire] ~]
+  ?+    -.sign  cor
+      %kick  (emit none)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    %-  (slog 'harness-tlon: head refused a completion read' u.p.sign)
+    (emit none)
+  ::
+      %fact
+    =/  answer  !<((each completions:hc @t) q.cage.sign)
+    ?-  -.answer
+      %&  (emil (snoc (completion-answer wire p.answer) leave))
+      %|  (emil ~[none leave])
+    ==
+  ==
+::  +completion-left: a watch on .path left; the head's read for it goes
+::  when no watch on .path is left
+::
+++  completion-left
+  |=  =path
+  ^+  cor
+  ?:  (lien ~(val by sup.bowl) |=([* watched=^path] =(watched path)))  cor
+  ?.  (~(has by wex.bowl) path our.bowl %harness)  cor
+  (emit [%pass path %agent [our.bowl %harness] %leave ~])
 ::
 ++  refresh-peers
   ^+  cor
@@ -4510,6 +4609,7 @@
     [%steward %models %edit @ @ ~]  (agent-model-edit wire sign)
     [%steward %models %catalog ~]  (agent-steward-catalog wire sign)
     [%steward %models %read @ @ ~]  (agent-model-catalog wire sign)
+    [%completions *]  (agent-completion wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)

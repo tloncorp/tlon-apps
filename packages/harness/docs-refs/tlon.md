@@ -1672,6 +1672,34 @@ such post is.
   change. A nest in a reply is plain text, as the command reads it back. It
   records nothing in the activity feed, as a settings save does not.
 
+A local watch on
+`/completions/<requester>/<address>/<command>/<sub>.../<index>` reads the
+values a live argument may take right now, for the owner's clients through
+Steward. `<address>` is the conversation as one `@t`-encoded segment, and
+the rest names the argument as the head's
+[completion watch](hands.md#admission-and-recovery) does. The watch is refused, which nacks it,
+when `<requester>` is not the hand's owner, the hand is disabled, the
+address names no conversation, or the path names no live argument. One
+`%json` fact answers it, the array of values `completions` in
+`lib/harness-command-json.hoon` writes, at most 1,024, and the hand then
+kicks the watch. A kick with no fact means the values could not be read.
+
+- `/allow`, `/reject` and `/ban` argument 1: the open requests' ids,
+  oldest first as `/pending` lists them, each with what it asks as help:
+  `DM from ~ship`, `Group invite from ~ship` or `Mention in <nest> by
+  ~ship`. Answered in the watch's event.
+- `/unban` argument 1: the ships on Tlon's native block list, as `/banned`
+  lists them, sorted, without help. Answered in the watch's event.
+- `/revoke` argument 1: every ship holding a DM grant or a channel's grant,
+  once each, sorted, without help. Answered in the watch's event.
+- A head command's argument is read from the head's completion watch for
+  the session the conversation has or would open under, and refused while
+  the head is not live. Watches on one path share one read of the head: a
+  second waits for the first's answer. The head's values are the answer,
+  and its reason for none, its refusal or a kick from it ends the watches
+  with no fact. The hand leaves the head's watch once it has the answer,
+  or when the last watch on the path leaves.
+
 An invitation to a group from a ship that is not an owner and is not on the
 group invite list opens a group invite request, as OpenClaw's does, instead of
 being dropped. Access to DMs or channels does not count here: an invitation
