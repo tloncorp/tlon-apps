@@ -69,6 +69,7 @@
               (lte (met 3 description.command) 256)
               (lte (met 3 hint.command) 256)
               (lte (met 3 (jam args.command)) 8.192)
+              (lte weight.command 1.000)
           ==
       ==
 --
