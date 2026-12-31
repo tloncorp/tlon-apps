@@ -33,7 +33,8 @@ export interface StewardSubcommand {
 /**
  * One slash command a bot publishes: `name` has no leading slash, and `hint`
  * is left out when the command takes no input. `args` declares its arguments
- * in order; a bot that predates declarations sends none.
+ * in order; a bot that predates declarations sends none. A heavier `weight`
+ * is listed earlier; a bot that predates weights sends none, which is 0.
  */
 export interface StewardCommand {
   name: string;
@@ -41,6 +42,7 @@ export interface StewardCommand {
   hint?: string;
   ownerOnly: boolean;
   args?: StewardCommandArg[];
+  weight?: number;
 }
 
 /**
