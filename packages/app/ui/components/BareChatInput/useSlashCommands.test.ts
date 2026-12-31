@@ -225,6 +225,8 @@ describe('rankSlashCommands', () => {
         '/forget',
         '/work',
         '/stop',
+        '/zdr',
+        '/proactive',
         '/pending',
         '/allow',
         '/reject',

@@ -516,6 +516,22 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     keywords: ['halt', 'cancel', 'interrupt'],
     priority: 12,
   },
+  {
+    command: '/zdr',
+    title: 'Zero data retention',
+    subtitle: 'Show or set zero data retention routing',
+    icon: 'Settings',
+    keywords: ['privacy', 'retention', 'routing'],
+    priority: 13,
+  },
+  {
+    command: '/proactive',
+    title: 'Proactive messages',
+    subtitle: 'Show or set unprompted messages in your DM',
+    icon: 'Settings',
+    keywords: ['unprompted', 'initiative', 'messages'],
+    priority: 14,
+  },
 ];
 
 // The owner's commands that Harness's Tlon hand handles in a DM before a
@@ -532,7 +548,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List pending approval requests',
     icon: 'Clock',
     keywords: ['approval', 'requests', 'owner'],
-    priority: 13,
+    priority: 15,
     ownerOnly: true,
   },
   {
@@ -541,7 +557,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Approve a pending request by id',
     icon: 'Checkmark',
     keywords: ['approve', 'approval', 'request'],
-    priority: 14,
+    priority: 16,
     ownerOnly: true,
   },
   {
@@ -550,7 +566,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Decline a pending request by id',
     icon: 'Close',
     keywords: ['deny', 'decline', 'approval', 'request'],
-    priority: 15,
+    priority: 17,
     ownerOnly: true,
   },
   {
@@ -559,7 +575,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Block a ship and deny its pending request',
     icon: 'EyeClosed',
     keywords: ['block', 'deny', 'ship', 'approval'],
-    priority: 16,
+    priority: 18,
     ownerOnly: true,
   },
   {
@@ -568,7 +584,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List currently banned ships',
     icon: 'EyeClosed',
     keywords: ['blocked', 'ships', 'list'],
-    priority: 17,
+    priority: 19,
     ownerOnly: true,
   },
   {
@@ -577,7 +593,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Remove a ship from the ban list',
     icon: 'EyeOpen',
     keywords: ['unblock', 'ship', 'allow'],
-    priority: 18,
+    priority: 20,
     ownerOnly: true,
   },
   {
@@ -586,7 +602,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: "Take back a ship's access in one place",
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
-    priority: 19,
+    priority: 21,
     ownerOnly: true,
   },
   {
@@ -595,7 +611,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Turn owner-listen on or off, in a DM with the bot',
     icon: 'Command',
     keywords: ['owner', 'listen', 'channel', 'mute'],
-    priority: 20,
+    priority: 22,
     ownerOnly: true,
   },
 ];

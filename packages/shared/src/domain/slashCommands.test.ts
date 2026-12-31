@@ -226,6 +226,8 @@ describe('static command lists', () => {
         '/unban',
         '/revoke',
         '/owner-listen',
+        '/zdr',
+        '/proactive',
       ].sort()
     );
   });
