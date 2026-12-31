@@ -6372,15 +6372,21 @@
   ^-  (list card)
   ?~  on  ~[[%give %fact ~[/model-catalogs/[id]] %noun !>(result)]]
   (completion-answer u.on ?:(?=(%| -.result) result [%& (catalog-values p.result)]))
-::  A catalog as the values of a live argument: a provider, or a model's id
-::  with its name.
+::  A catalog as the values of a live argument: a provider, or a model as
+::  <provider>/<id> with its name. /model reads a bare id's first segment as a
+::  provider when it names one, as an OpenRouter id's vendor does.
 ::
 ++  catalog-values
   |=  catalog=model-catalog:h
   ^-  completions:hc
-  ?-  -.catalog
-    %providers  (turn providers.catalog |=(name=@t [[%word name] '']))
-    %models     (turn models.catalog |=(entry=catalog-entry:h [[%word id.entry] name.entry]))
+  ?-    -.catalog
+      %providers
+    (turn providers.catalog |=(name=@t [[%word name] '']))
+  ::
+      %models
+    %+  turn  models.catalog
+    |=  entry=catalog-entry:h
+    [[%word (rap 3 provider.catalog '/' id.entry ~)] name.entry]
   ==
 ::  +completion-watch: the values of the live argument a local watch on
 ::  /completions/<sid>/<command>/<sub>.../<index> names among the head's

@@ -259,7 +259,8 @@ values or why there are none, and kicks the watch in the same event:
   help is the start of its text on one line, at most 128 bytes. A session
   the head does not have sees only what was learned under its own id.
 - `/model` argument 1: the models of the provider the session's next turn
-  would use, each a word of the model's id with its name as help, from a
+  would use, each a word `<provider>/<id>`, as `/models <provider>` prints
+  it and `/model` reads it back, with the model's name as help, from a
   `[%models provider]` listing that answers on the completion path instead
   of `/model-catalogs/<id>`. Whatever that listing would refuse, or a
   failure, is the reason. A second watch on a path whose listing is out

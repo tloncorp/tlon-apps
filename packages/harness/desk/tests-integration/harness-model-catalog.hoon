@@ -855,7 +855,8 @@
   ;<  caz=(list card)  bind:m  (do-watch /completions/fresh/forget/1)
   (ex-values /completions/fresh/forget/1 caz [%& ~])
 ::  /model offers the models of the session's provider when its list
-::  returns, on the completion path and not on /model-catalogs.
+::  returns, on the completion path and not on /model-catalogs, each as
+::  <provider>/<id> so that a vendor in an OpenRouter id is no provider.
 ::
 ++  test-completion-models
   %-  eval-mare
@@ -869,7 +870,9 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(router-catalog))
   ;<  back=(list card)  bind:m
     (respond:hm r 200 (rows ~[['vendor/zeta' 'Zeta'] ['vendor/alpha' 'Alpha']]))
-  ;<  ~  bind:m  (ex-values path back (words ~[['vendor/zeta' 'Zeta'] ['vendor/alpha' 'Alpha']]))
+  ;<  ~  bind:m
+    %^  ex-values  path  back
+    (words ~[['openrouter/vendor/zeta' 'Zeta'] ['openrouter/vendor/alpha' 'Alpha']])
   %+  ex-equal
     !>((lien back |=(=card ?=([%give %fact [[%model-catalogs *] ~] *] card))))
   !>(|)
@@ -893,7 +896,7 @@
   ;<  ~  bind:m  (ex-equal !>((requests:hm joined)) !>(`(list http-card:renew)`~))
   ;<  ~  bind:m  (ex-equal !>((values path joined)) !>(`(list (each completions:hc @t))`~))
   ;<  back=(list card)  bind:m  (respond:hm r 200 (rows ~[['vendor/a' 'A']]))
-  (ex-values path back (words ~[['vendor/a' 'A']]))
+  (ex-values path back (words ~[['openrouter/vendor/a' 'A']]))
 ::  A listing the catalog refuses, at once or when it fails, is a reason.
 ::
 ++  test-completion-model-refused
