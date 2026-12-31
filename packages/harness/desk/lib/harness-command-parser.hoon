@@ -10,8 +10,19 @@
 ++  space  (plus white)
 ::  A word: the characters up to whitespace.
 ++  word  (cook crip (plus black))
-::  The rest of the message, up to the whitespace that ends it.
-++  rest  (cook crip ;~(plug black (star ;~(less end next))))
+::  The rest of the message, up to the whitespace that ends it. The trailing
+::  whitespace is cut once after reading, as testing for the end before each
+::  character would rescan every run of whitespace inside the text.
+++  rest
+  %+  cook
+    |=  chars=tape
+    =.  chars  (flop chars)
+    |-  ^-  @t
+    ?~  chars  ''
+    =/  edge  (white [[1 1] chars])
+    ?~  q.edge  (crip (flop chars))
+    $(chars t.chars)
+  ;~(plug black (star next))
 ::  A ship, with or without its sig and in any case.
 ++  who
   %+  sear

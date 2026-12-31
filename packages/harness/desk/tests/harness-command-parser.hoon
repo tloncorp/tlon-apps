@@ -184,6 +184,18 @@
     (fails '/remember name')
     (fails '/remember name   ')
   ==
+::  a line argument starts at its first non-whitespace character, keeps runs
+::  of spaces and newlines inside it as typed, and drops the whitespace that
+::  ends the message
+::
+++  test-line
+  ;:  weld
+    %+  reads  '/remember n \0a a    b\0a\0a  c \09\0a  '
+    [%remember 'n' 'a    b\0a\0a  c']
+    %+  reads  '/memory   x \0a\0d\0a  y\0d\0a\09 '
+    [%memory %find 'x \0a\0d\0a  y']
+    (reads '/work task-new  t   \0a u  \0a' [%work %task-new 't   \0a u'])
+  ==
 ::  /forget: one name word
 ::
 ++  test-forget
