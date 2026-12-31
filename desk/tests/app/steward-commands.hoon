@@ -101,13 +101,15 @@
   :*  'model'  'Show or change model and provider'
       'model-id | provider/model-id'  |
       (need (de:json:html '[{"type":"word","help":"model","optional":true}]'))
+      5
   ==
 ++  allow  ^-  command:v1:sc
   :*  'allow'  'Approve a request'  '<id>'  &
       (need (de:json:html '[{"type":"word","help":"id","optional":false}]'))
+      0
   ==
 ++  help  ^-  command:v1:sc
-  ['help' 'Show the commands' '' | [%a ~]]
+  ['help' 'Show the commands' '' | [%a ~] 0]
 ++  listed  ^-  commands:v1:sc  ~[model allow]
 ::
 ++  project
@@ -424,7 +426,7 @@
   ^-  form:m
   ;<  ~  bind:m  setup-owner
   ;<  *  bind:m  (bot-update [%set peer listed])
-  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~[['Bad Name' 'x' '' | [%a ~]]]])
+  ;<  caz=(list card)  bind:m  (bot-update [%set peer ~[['Bad Name' 'x' '' | [%a ~] 0]]])
   ;<  ~  bind:m  (ex-equal !>((got-logs caz)) !>(~[[%warn 'Mirror Fact Rejected']]))
   ;<  lists=(map ship commands:v1:sc)  bind:m  got-lists
   (ex-equal !>(lists) !>((my ~[[peer listed]])))
@@ -596,8 +598,8 @@
       prompts.st
       :_  retry
       %-  my
-      :~  [~dev ~[['help' 'Show the commands' '' | [%a ~]]]]
-          [peer ~[['allow' 'Approve a request' '<id>' & [%a ~]]]]
+      :~  [~dev ~[['help' 'Show the commands' '' | [%a ~] 0]]]
+          [peer ~[['allow' 'Approve a request' '<id>' & [%a ~] 0]]]
           [~zod ~]
       ==
       models.st
@@ -624,6 +626,7 @@
         ['description' s+'Show the commands']
         ['ownerOnly' b+|]
         ['args' args]
+        ['weight' (numb:enjs:format 0)]
     ==
   ;<  ~  bind:m
     %+  ex-equal
@@ -673,13 +676,14 @@
   '''
   {
     "~dev": [
-      { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] },
+      { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [], "weight": 0 },
       {
         "name": "model",
         "description": "Show or change model and provider",
         "hint": "model-id | provider/model-id",
         "ownerOnly": false,
-        "args": [{ "type": "word", "help": "model", "optional": true }]
+        "args": [{ "type": "word", "help": "model", "optional": true }],
+        "weight": 5
       }
     ],
     "~bus": [
@@ -688,7 +692,8 @@
         "description": "Approve a request",
         "hint": "<id>",
         "ownerOnly": true,
-        "args": [{ "type": "word", "help": "id", "optional": false }]
+        "args": [{ "type": "word", "help": "id", "optional": false }],
+        "weight": 0
       }
     ]
   }
@@ -720,13 +725,14 @@
       "set": {
         "ship": "~bus",
         "commands": [
-          { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] },
+          { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [], "weight": 0 },
           {
             "name": "allow",
             "description": "Approve a request",
             "hint": "<id>",
             "ownerOnly": true,
-            "args": [{ "type": "word", "help": "id", "optional": false }]
+            "args": [{ "type": "word", "help": "id", "optional": false }],
+            "weight": 0
           }
         ]
       }

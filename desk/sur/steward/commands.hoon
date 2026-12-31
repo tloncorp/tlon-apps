@@ -8,6 +8,8 @@
 ::    .owner-only: every form of the command is the owner's alone
 ::    .args: the bot runtime's description of the command's arguments.
 ::    steward carries it unread and bounds only its size
+::    .weight: its priority in a client's list: a heavier command is
+::    listed earlier
 ::
 +$  command
   $:  name=@t
@@ -15,6 +17,7 @@
       hint=@t
       owner-only=?
       args=json
+      weight=@ud
   ==
 ::  $commands: a bot's whole list, in the order it shows them
 ::

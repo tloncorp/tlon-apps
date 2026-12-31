@@ -374,8 +374,8 @@
       commands.old
       *state:v1:sm
   ==
-::  %8 -> %9: each command gains .args, which starts as an empty array
-::  until its bot projects again
+::  %8 -> %9: each command gains .args, an empty array until its bot
+::  projects again, and .weight, zero until then
 ++  state-8-to-9
   |=  old=state-8
   ^-  state-9
@@ -383,7 +383,7 @@
     %-  ~(run by lists.commands.old)
     |=  cs=(list command-8)
     %+  turn  cs
-    |=(c=command-8 `command:v1:sc`[name.c description.c hint.c owner-only.c [%a ~]])
+    |=(c=command-8 `command:v1:sc`[name.c description.c hint.c owner-only.c [%a ~] 0])
   :*  %9
       owner.old
       bots.old
@@ -3813,6 +3813,7 @@
             (lte (met 3 description.command) 256)
             (lte (met 3 hint.command) 256)
             (lte (met 3 (jam args.command)) co-args-max)
+            (lte weight.command 1.000)
         ==
     ==
   ::

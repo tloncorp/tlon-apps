@@ -75,7 +75,7 @@ Migrations so far:
 - `%5 → %6`: the prompts allowlist gains `MEMORY.md`. The shape is unchanged; the tag marks the ships the load refreshes: it kicks the local harness feed, so a harness that stayed connected projects again under the wider allowlist, and re-watches every live mirror, since a `%5` owner dropped every snapshot that carried the file (see [owner-side mirroring](#owner-side-mirroring-1)). `state-5` remains only for `on-load`.
 - `%6 → %7`: the commands module arrives with an empty slice. The load's reconcile step watches every trusted bot's commands feed. `state-6` remains only for `on-load`.
 - `%7 → %8`: the models module arrives with an empty slice. The load's reconcile step watches every trusted bot's models feed. `state-7` remains only for `on-load`.
-- `%8 → %9`: every stored command gains `args`, set to an empty JSON array; lists and retries are kept. A bot's next projection, or a mirrored bot's next fact, supplies the real value. `state-8` and `state-7`, with their `commands-8` slice, remain only for `on-load`.
+- `%8 → %9`: every stored command gains `args`, set to an empty JSON array, and `weight`, set to 0; lists and retries are kept. A bot's next projection, or a mirrored bot's next fact, supplies the real value. `state-8` and `state-7`, with their `commands-8` slice, remain only for `on-load`.
 
 The automation `tasks` map holds one entry per ship: the **local projection** lives under `our`, written only by accepted `%project` actions, and each **mirrored remote bot** lives under its own ship, written only by facts from the subscription to that bot. The writers are disjoint by key, so the two never collide. Every entry follows the same presence rule: absent until its first projection or snapshot arrives, present (possibly empty) afterward — an empty entry means "synced, zero tasks", an absent one means "never synced". `state-1` is unreleased, so this shape replaced the earlier flat task map in place with no extra state version; `state-0-to-1` is unchanged (it initializes automation from the bunt, which yields an empty map).
 
@@ -402,15 +402,18 @@ A `POST` without a JSON content type gets 415 before anything else. Any other me
 
 A bot's slash commands reach its owner's clients without a client change per command. The bot's harness gives `%steward` its whole list; the owner's `%steward` watches each trusted bot's list and keeps it; a client reads every list from its own ship at `/x/v1/commands` and follows changes on `/v1/commands/lists`. It is the projection half of the prompts module: no edits, no sweep, no HTTP routes.
 
-A command is `[name description hint owner-only args]`, a list is `(list command)` in the bot's order, and `lists` keeps one per ship: the local projection under `our`, each mirrored bot under its own ship. An absent entry means never synced; a present empty one means the bot has no commands.
+A command is `[name description hint owner-only args weight]`, a list is `(list command)` in the bot's order, and `lists` keeps one per ship: the local projection under `our`, each mirrored bot under its own ship. An absent entry means never synced; a present empty one means the bot has no commands.
 
 `args` is JSON: the bot runtime's description of the command's arguments, which a client uses to complete them. `%steward` does not read it. It stores it, bounds its size and serves it as given, so its shape is a contract between the bot runtime and the client alone. Harness sends an array of `{ type, help, optional }`, one per argument in order, encoded by `packages/harness/desk/lib/harness-command-json.hoon`. `hint` stays, as text the runtime writes for a client that shows no completion.
+
+`weight` is the command's priority in a client's list: a client lists a heavier command earlier and orders equal weights by name.
 
 The v1 limits, checked on `%project` and again on every mirrored list:
 
 - `name`: no leading slash, 1 to 32 bytes, first `a-z`, the rest `a-z`, `0-9` or `-`.
 - `description`: 1 to 256 bytes. `hint`: 0 to 256 bytes, `''` for none.
 - `args`: at most 8,192 bytes jammed. Its structure is not checked.
+- `weight`: at most 1,000.
 - A list: at most 64 commands, names unique.
 
 An owner older than its bot drops a whole list that breaks its limits, so widening any of them later means refreshing every mirror after the upgrade, as the `%5 → %6` prompts step does.
@@ -714,7 +717,7 @@ The commands module has two paths:
 The commands update grows to JSON as a single-key object per variant, each command encoded as in the [commands scry](#scry-surface):
 
 ```json
-{ "set": { "ship": "~zod", "commands": [ { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] } ] } }
+{ "set": { "ship": "~zod", "commands": [ { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [], "weight": 0 } ] } }
 { "gone": { "ship": "~zod" } }
 ```
 
@@ -781,9 +784,10 @@ With no entries at all the snapshot's exact JSON shape is `{ "tasks": {} }`. The
       "description": "Show or change model and provider",
       "hint": "[model or provider/model]",
       "ownerOnly": false,
-      "args": [ { "type": "word", "help": "model or provider/model", "optional": true } ]
+      "args": [ { "type": "word", "help": "model or provider/model", "optional": true } ],
+      "weight": 5
     },
-    { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [] }
+    { "name": "help", "description": "Show the commands", "ownerOnly": false, "args": [], "weight": 0 }
   ]
 }
 ```
