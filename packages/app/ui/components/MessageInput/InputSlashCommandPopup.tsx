@@ -19,6 +19,7 @@ function InputSlashCommandPopupInternal(
     inputBarHeight,
     isSlashCommandModeActive,
     options,
+    query,
     argument,
     onSelectSlashCommand,
     onSelectArgument,
@@ -31,6 +32,8 @@ function InputSlashCommandPopupInternal(
     inputBarHeight?: number;
     isSlashCommandModeActive: boolean;
     options: SlashCommandOption[];
+    // What is typed after the slash.
+    query: string;
     argument?: SlashCommandArgumentCompletion | null;
     onSelectSlashCommand: (option: SlashCommandOption) => void;
     onSelectArgument?: (candidate: SlashCommandArgumentCandidate) => void;
@@ -47,7 +50,9 @@ function InputSlashCommandPopupInternal(
 
   const shownArgument = argument && onSelectArgument ? argument : null;
   const hasContent = shownArgument
-    ? shownArgument.candidates.length > 0 || !!shownArgument.help
+    ? shownArgument.candidates.length > 0 ||
+      !!shownArgument.help ||
+      !!shownArgument.freeKind
     : options.length > 0;
   if (!isSlashCommandModeActive || !hasContent) {
     return null;
@@ -86,6 +91,7 @@ function InputSlashCommandPopupInternal(
             <SlashCommandPopup
               onPress={onSelectSlashCommand}
               options={options}
+              query={query}
               argument={shownArgument}
               onPressArgument={onSelectArgument}
               ref={ref}
@@ -108,6 +114,7 @@ function InputSlashCommandPopupInternal(
         <SlashCommandPopup
           onPress={onSelectSlashCommand}
           options={options}
+          query={query}
           argument={shownArgument}
           onPressArgument={onSelectArgument}
           ref={ref}

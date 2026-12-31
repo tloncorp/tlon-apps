@@ -5,6 +5,7 @@ import {
   type SlashCommandOption,
   applySlashCommandArgument,
   completeSlashCommandArgument,
+  slashCommandArgumentHint,
 } from '@tloncorp/shared/domain';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -202,6 +203,18 @@ export function useSlashCommands({
     [input, nameState, commands]
   );
 
+  const argumentHint = useMemo(
+    () =>
+      input
+        ? slashCommandArgumentHint(
+            input.text,
+            input.cursorPosition ?? input.text.length,
+            commands
+          )
+        : null,
+    [input, commands]
+  );
+
   const isNameModeActive = nameState?.isActive ?? false;
   const isSlashCommandModeActive =
     isNameModeActive || argumentCompletion !== null;
@@ -216,9 +229,12 @@ export function useSlashCommands({
   const hasSlashCommandCandidates =
     rankedSlashCommands.length > 0 ||
     (argumentCompletion?.candidates.length ?? 0) > 0;
-  // An argument with nothing to pick still shows its help.
+  // An argument with nothing to pick still shows its help, or the kind of
+  // word the user may write.
   const isSlashCommandPopupVisible =
-    hasSlashCommandCandidates || !!argumentCompletion?.help;
+    hasSlashCommandCandidates ||
+    !!argumentCompletion?.help ||
+    !!argumentCompletion?.freeKind;
 
   const resetSlashCommandMode = useCallback(() => {
     setInput(null);
@@ -282,6 +298,14 @@ export function useSlashCommands({
     [argumentCompletion]
   );
 
+  // Whether the candidate is the word at the cursor, already typed out: the
+  // user's own word, or a fixed one typed in full.
+  const isTypedInFull = useCallback(
+    (candidate: SlashCommandArgumentCandidate) =>
+      candidate.value === argumentCompletion?.query,
+    [argumentCompletion]
+  );
+
   const handleSlashCommandEscape = useCallback(() => {
     setInput(null);
     setWasDismissedByEscape(true);
@@ -292,8 +316,10 @@ export function useSlashCommands({
     slashCommandQuery,
     rankedSlashCommands,
     argumentCompletion,
+    argumentHint,
     hasSlashCommandCandidates,
     isSlashCommandPopupVisible,
+    isTypedInFull,
     handleSlashCommandInput,
     handleSelectSlashCommand,
     handleSelectSlashCommandArgument,

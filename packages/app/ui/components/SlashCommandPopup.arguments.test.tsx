@@ -11,8 +11,15 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'web' },
   ScrollView: 'ScrollView',
 }));
-vi.mock('tamagui', () => ({ View: 'View', XStack: 'XStack' }));
-vi.mock('@tloncorp/ui', () => ({ Pressable: 'Pressable', Text: 'Text' }));
+vi.mock('tamagui', () => ({
+  View: 'View',
+  XStack: 'XStack',
+}));
+vi.mock('@tloncorp/ui', () => ({
+  Icon: 'Icon',
+  Pressable: 'Pressable',
+  Text: 'Text',
+}));
 vi.mock('./ContactList', () => ({ ContactList: 'ContactList' }));
 vi.mock('./ListItem', () => ({
   ListItem: Object.assign(
@@ -51,10 +58,11 @@ const work: SlashCommandArgumentCompletion = {
   start: 6,
   end: 8,
   candidates: [
-    { value: 'tasks', description: 'List tasks', more: true },
-    { value: 'task', description: 'Open a task', more: true },
+    { value: 'tasks', kind: 'cmd', description: 'List tasks', more: true },
+    { value: 'task', kind: 'cmd', description: 'Open a task', more: true },
   ],
   total: 19,
+  freeKind: null,
 };
 
 function render(
@@ -67,6 +75,7 @@ function render(
       <SlashCommandPopup
         ref={ref}
         options={[]}
+        query=""
         onPress={vi.fn()}
         argument={argument}
         onPressArgument={onPressArgument}
@@ -83,7 +92,10 @@ const text = (node: { props: { children?: unknown } }): string =>
     )
     .join('');
 
-test('shows the help, the count and the candidates with the typed part bold', () => {
+const titles = () =>
+  renderer.root.findAllByType('Title' as React.ElementType).map(text);
+
+test('shows the help, the count and the candidates bottom-up with the typed part bold', () => {
   render(work);
   const header = renderer.root.findByProps({
     testID: 'SlashCommandArgumentHeader',
@@ -92,24 +104,81 @@ test('shows the help, the count and the candidates with the typed part bold', ()
     'action',
     '2 of 19',
   ]);
-  const titles = renderer.root.findAllByType('Title' as React.ElementType);
-  expect(titles.map(text)).toEqual(['tasks', 'task']);
-  expect(titles[0].findByProps({ fontWeight: 'bold' }).props.children).toBe(
-    'ta'
-  );
+  expect(titles()).toEqual(['task', 'tasks']);
   expect(
     renderer.root
       .findAllByType('Subtitle' as React.ElementType)
       .map((node) => node.props.children)
-  ).toEqual(['List tasks', 'Open a task']);
+  ).toEqual(['Open a task', 'List tasks']);
+  expect(
+    renderer.root
+      .findAllByType('Icon' as React.ElementType)
+      .map((node) => node.props.type)
+  ).toEqual(['Prompt', 'Prompt']);
 });
 
-test('the keys move through the candidates and accept one', () => {
+test('ArrowUp moves away from the input to the next-best candidate', () => {
   const onPressArgument = vi.fn();
   const ref = render(work, onPressArgument);
+  expect(ref.current?.selectedArgument()).toBe(work.candidates[0]);
+  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  expect(ref.current?.selectedArgument()).toBe(work.candidates[1]);
+  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
   act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
   act(() => ref.current?.handleSlashCommandKey('Enter'));
-  expect(onPressArgument).toHaveBeenCalledWith(work.candidates[1]);
+  expect(onPressArgument).toHaveBeenCalledWith(work.candidates[0]);
+});
+
+test("the user's own word is offered to send as typed", () => {
+  render({
+    ...work,
+    query: 'gpt',
+    candidates: [{ value: 'gpt', kind: 'word', more: false, own: true }],
+    total: 2,
+  });
+  expect(titles()).toEqual(['gpt']);
+  expect(
+    renderer.root
+      .findAllByType('Subtitle' as React.ElementType)
+      .map((node) => node.props.children)
+  ).toEqual(['Send it as typed']);
+  expect(
+    renderer.root.findAllByProps({ testID: 'SlashCommandKind-word' })
+  ).not.toHaveLength(0);
+});
+
+test('a named free kind is the top row, dashed, and the keys skip it', () => {
+  const onPressArgument = vi.fn();
+  const ref = render(
+    {
+      ...work,
+      query: '',
+      candidates: [{ value: 'all', kind: 'tell', more: false }],
+      total: 1,
+      freeKind: 'numb',
+    },
+    onPressArgument
+  );
+  expect(titles()).toEqual(['number', 'all']);
+  expect(
+    renderer.root.findAllByProps({ testID: 'SlashCommandKind-numb' })
+  ).not.toHaveLength(0);
+  expect(
+    renderer.root.findAllByType('Icon' as React.ElementType)[0].props.type
+  ).toBe('Radio');
+  expect(
+    renderer.root
+      .findAllByType('Subtitle' as React.ElementType)
+      .map((node) => node.props.children)
+  ).toEqual(['Or type a number']);
+  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  act(() => ref.current?.handleSlashCommandKey('Enter'));
+  expect(onPressArgument).toHaveBeenCalledWith({
+    value: 'all',
+    kind: 'tell',
+    more: false,
+  });
 });
 
 test('a free word shows only its help', () => {

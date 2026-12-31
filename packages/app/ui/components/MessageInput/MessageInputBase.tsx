@@ -123,6 +123,7 @@ export const MessageInputContainer = memo(
     mentionText,
     mentionOptions,
     slashCommandOptions = [],
+    slashCommandQuery = '',
     slashCommandArgument,
     onSelectMention,
     onSelectSlashCommand,
@@ -156,6 +157,8 @@ export const MessageInputContainer = memo(
     mentionText?: string;
     mentionOptions: MentionOption[];
     slashCommandOptions?: SlashCommandOption[];
+    // What is typed after the slash; slashCommandOptions are its matches.
+    slashCommandQuery?: string;
     // The argument being typed after a command's name, when it has any.
     slashCommandArgument?: SlashCommandArgumentCompletion | null;
     onSelectMention: (option: MentionOption) => void;
@@ -267,6 +270,7 @@ export const MessageInputContainer = memo(
             inputBarHeight={measuredInputHeight}
             isSlashCommandModeActive={isSlashCommandModeActive}
             options={slashCommandOptions}
+            query={slashCommandQuery}
             argument={slashCommandArgument}
             onSelectSlashCommand={onSelectSlashCommand}
             onSelectArgument={onSelectSlashCommandArgument}

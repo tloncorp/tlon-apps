@@ -867,7 +867,7 @@ describe('slash command arguments', () => {
     expect(argumentValues()).toEqual(['list', 'default']);
 
     act(() => input().props.onChangeText('/model d'));
-    expect(argumentValues()).toEqual(['default']);
+    expect(argumentValues()).toEqual(['default', 'd']);
     act(() =>
       container().props.onSelectSlashCommandArgument(
         container().props.slashCommandArgument.candidates[0]
@@ -883,9 +883,9 @@ describe('slash command arguments', () => {
         container().props.slashCommandArgument.candidates[0]
       )
     );
-    // A word typed out in full closes the list, so Enter sends.
+    // A word typed out in full stays listed.
     expect(inputText()).toBe('/model default all');
-    expect(container().props.isSlashCommandModeActive).toBe(false);
+    expect(argumentValues()).toEqual(['all']);
   });
 
   test('a command without arguments closes the popup as before', async () => {
@@ -911,6 +911,99 @@ describe('slash command arguments', () => {
     act(() => input().props.onChangeText(''));
     act(() => input().props.onChangeText('/model '));
     expect(argumentValues()).toEqual(['list', 'default']);
+  });
+
+  describe('web keys on a selected argument', () => {
+    afterEach(() => {
+      mocks.platform = 'ios';
+    });
+
+    // The popup is mocked, so the test stands in for its selection.
+    async function selecting(text: string, value: string) {
+      mocks.platform = 'web';
+      const sendPostFromDraft = vi.fn(async () => {});
+      await mount({
+        ...draftStorage(),
+        slashCommandManifest,
+        sendPostFromDraft,
+      });
+      act(() => input().props.onChangeText(text));
+      const candidate = container().props.slashCommandArgument.candidates.find(
+        (c: { value: string }) => c.value === value
+      );
+      const handleSlashCommandKey = vi.fn();
+      container().props.slashCommandRef.current = {
+        selectedArgument: () => candidate,
+        handleSlashCommandKey,
+      };
+      const press = (key: string) =>
+        act(async () =>
+          input().props.onKeyPress({
+            nativeEvent: { key },
+            preventDefault: mocks.noop,
+          })
+        );
+      return { press, handleSlashCommandKey, sendPostFromDraft };
+    }
+
+    test("Enter sends the user's own word, Tab does not", async () => {
+      const keys = await selecting('/model gpt-5', 'gpt-5');
+      await keys.press('Tab');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+      keys.handleSlashCommandKey.mockClear();
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test('Enter sends a fixed word typed in full, Tab moves on from it', async () => {
+      const keys = await selecting('/model default', 'default');
+      await keys.press('Tab');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+      keys.handleSlashCommandKey.mockClear();
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test('the arguments still to come trail the text until a word is typed', async () => {
+      mocks.platform = 'web';
+      await mount({ slashCommandManifest });
+      const hint = () =>
+        renderer.root.findAllByProps({ testID: 'SlashCommandHint' })[0]?.props
+          .children;
+      act(() => input().props.onChangeText('/model '));
+      expect(hint()).toBe('[model or provider/model]');
+      act(() => input().props.onChangeText('/model g'));
+      expect(hint()).toBeUndefined();
+      expect(input().props.value).toBe('/model g');
+    });
+
+    test('on native the hint is drawn outside the input, whose children are its text', async () => {
+      mocks.platform = 'ios';
+      await mount({ slashCommandManifest });
+      act(() => input().props.onChangeText('/model '));
+      const hints = renderer.root.findAllByProps({
+        testID: 'SlashCommandHint',
+      });
+      expect(hints[0]?.props.children).toBe('[model or provider/model]');
+      expect(
+        input().findAllByProps({ testID: 'SlashCommandHint' })
+      ).toHaveLength(0);
+      act(() => input().props.onChangeText('/model g'));
+      expect(
+        renderer.root.findAllByProps({ testID: 'SlashCommandHint' })
+      ).toHaveLength(0);
+    });
+
+    test('Enter accepts a candidate that changes the text', async () => {
+      const keys = await selecting('/model d', 'default');
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+    });
   });
 });
 

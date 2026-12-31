@@ -202,6 +202,9 @@ interface TextWithDecorationsProps {
   mentions: Array<{ start: number; end: number; display: string; id: string }>;
   commandLength?: number | null;
   textColor: string;
+  // Lay the tokens out without drawing them, for an overlay that only places
+  // what follows the text.
+  unseen?: boolean;
 }
 
 // Renders the input text with mentions and an optional leading command token
@@ -214,6 +217,7 @@ function TextWithDecorations({
   mentions,
   commandLength,
   textColor,
+  unseen,
 }: TextWithDecorationsProps) {
   const decorations: Decoration[] = mentions.map((mention) => ({
     start: mention.start,
@@ -249,7 +253,13 @@ function TextWithDecorations({
   }
 
   sorted.forEach((decoration, index) => {
-    if (decoration.kind === 'command') {
+    if (unseen) {
+      textParts.push(
+        <RawText key={`unseen-${index}`} color="rgba(0,0,0,0)">
+          {decoration.display}
+        </RawText>
+      );
+    } else if (decoration.kind === 'command') {
       textParts.push(
         <Text
           key={`command-${index}`}
@@ -466,10 +476,13 @@ function BareChatInput(
   } = useMentions({ chatId: groupId ?? channelId, groupId, roleOptions });
   const {
     isSlashCommandModeActive,
+    slashCommandQuery,
     rankedSlashCommands,
     argumentCompletion,
+    argumentHint,
     hasSlashCommandCandidates,
     isSlashCommandPopupVisible,
+    isTypedInFull,
     handleSlashCommandInput,
     handleSelectSlashCommand,
     handleSelectSlashCommandArgument,
@@ -1658,7 +1671,17 @@ function BareChatInput(
 
       if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
         e.preventDefault();
-        if (isSlashCommandModeActive && hasSlashCommandCandidates) {
+        // Enter on a word already typed in full sends the message; Tab
+        // accepts it, moving on to what may follow.
+        const selectedArgument =
+          slashCommandRef.current?.selectedArgument() ?? null;
+        const sendsAsTyped =
+          selectedArgument !== null && isTypedInFull(selectedArgument);
+        if (
+          isSlashCommandModeActive &&
+          hasSlashCommandCandidates &&
+          !sendsAsTyped
+        ) {
           slashCommandRef.current?.handleSlashCommandKey('Enter');
         } else if (isMentionModeActive && hasMentionCandidates) {
           mentionRef.current?.handleMentionKey('Enter');
@@ -1681,6 +1704,7 @@ function BareChatInput(
       waitingForMentionCandidates,
       hasSlashCommandCandidates,
       isSlashCommandPopupVisible,
+      isTypedInFull,
       editingPost,
       disableSend,
       handleEdit,
@@ -1703,6 +1727,7 @@ function BareChatInput(
       mentionText={mentionSearchText}
       mentionOptions={validOptions}
       slashCommandOptions={rankedSlashCommands}
+      slashCommandQuery={slashCommandQuery}
       slashCommandArgument={argumentCompletion}
       mentionRef={mentionRef}
       slashCommandRef={slashCommandRef}
@@ -1826,12 +1851,15 @@ function BareChatInput(
           {isWeb &&
             !!controlledText &&
             (mentions.length > 0 || commandLength != null) && (
+              // Drawn over the input, so the hint after the text is never
+              // part of the message and never moves the caret.
               <View
                 height={inputHeight}
                 position="absolute"
                 top={0}
                 left={0}
                 right={0}
+                overflow="hidden"
                 pointerEvents="none"
               >
                 <RawText
@@ -1848,9 +1876,49 @@ function BareChatInput(
                     commandLength={commandLength}
                     textColor="transparent"
                   />
+                  {argumentHint ? (
+                    <Text color="$tertiaryText" testID="SlashCommandHint">
+                      {argumentHint}
+                    </Text>
+                  ) : null}
                 </RawText>
               </View>
             )}
+          {!isWeb && argumentHint ? (
+            // The native input's children are its text, so the hint cannot be
+            // one of them: it is drawn over the input, after an unseen copy
+            // of the text, centred as the input centres its own.
+            <View
+              position="absolute"
+              top={0}
+              left={0}
+              right={0}
+              bottom={0}
+              justifyContent="center"
+              overflow="hidden"
+              pointerEvents="none"
+            >
+              <RawText
+                paddingHorizontal={inputPadding}
+                fontSize={getFontSize('$m')}
+                lineHeight={inputLineHeight}
+                includeFontPadding={false}
+                letterSpacing={-0.032}
+                color="rgba(0,0,0,0)"
+              >
+                <TextWithDecorations
+                  text={controlledText}
+                  mentions={mentions}
+                  commandLength={commandLength}
+                  textColor="rgba(0,0,0,0)"
+                  unseen
+                />
+                <Text color="$tertiaryText" testID="SlashCommandHint">
+                  {argumentHint}
+                </Text>
+              </RawText>
+            </View>
+          ) : null}
         </AnimatedInputHeight>
         {shownModelTrigger ? (
           // Outside AnimatedInputHeight, which holds and snaps the input's
