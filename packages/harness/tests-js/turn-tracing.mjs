@@ -129,6 +129,29 @@ try {
       assert.deepEqual(tools.map(attrs => attrs.tool).sort(), ['calculate', 'calculate', 'http_fetch'])
       assert.equal(activeTool.trace_id, row.trace_id)
       assert.ok(Number(tools.find(attrs => attrs.tool === 'http_fetch').duration_ms) > 0)
+      const toolLogs = (event, count) => until(event + ' in Loki', async () => {
+        const records = (await turnLogs(since, event + ' ')).filter(log => log.trace_id === row.trace_id)
+        if (records.length >= count) return records
+      })
+      const errors = await toolLogs('harness.tool.error', 2)
+      assert.equal(errors.length, 2)
+      assert.equal(new Set(errors.map(log => log.span_id)).size, 2)
+      assert.equal(errors[0].error_fingerprint, errors[1].error_fingerprint)
+      assert.ok(!JSON.stringify(errors).includes('PRIVATE_'))
+      for (const log of errors) {
+        assert.equal(log.session, row.session)
+        assert.equal(log.tool, 'calculate')
+        assert.match(log.error_message, /calculate needs operation/)
+        assert.ok(log.error_fingerprint)
+        const span = children.find(child => child.spanId === log.span_id ||
+          Buffer.from(child.spanId, 'base64').toString('hex') === log.span_id)
+        assert.equal(span?.name, 'harness.tool.execution')
+        assert.equal(attributes(span).error_fingerprint, log.error_fingerprint)
+        assert.equal(attributes(span).error_message, log.error_message)
+      }
+      const executions = await toolLogs('harness.tool.execution', 3)
+      assert.equal(executions.length, 3)
+      assert.ok(executions.every(log => !log.error_message && !log.error_fingerprint))
     }
     for (const span of children) {
       const attrs = attributes(span)
