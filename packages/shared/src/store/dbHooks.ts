@@ -1409,6 +1409,11 @@ export const useTabBarPins = () =>
     Array.isArray(settings?.tabBarPins) ? settings.tabBarPins : []
   );
 
+export const useBotCommandCompletionsDisabled = () =>
+  useSettingsQuery(
+    (settings) => settings?.disableBotCommandCompletions ?? false
+  );
+
 export const useShowDeleteMarkers = () =>
   useSettingsQuery((settings) => settings?.showDeleteMarkers ?? false);
 

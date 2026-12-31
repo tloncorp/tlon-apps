@@ -222,6 +222,28 @@ export async function updateDisableTlonInfraEnhancement(disabled: boolean) {
   }
 }
 
+export async function updateDisableBotCommandCompletions(disabled: boolean) {
+  const existing = await db.getSettings();
+  const oldValue = existing?.disableBotCommandCompletions;
+  if ((oldValue ?? false) === disabled) {
+    return;
+  }
+
+  try {
+    // optimistic update
+    await db.insertSettings({ disableBotCommandCompletions: disabled });
+    await api.setSetting('disableBotCommandCompletions', disabled);
+  } catch (e) {
+    logger.trackError('Error updating bot command completions setting', {
+      error: e,
+      disabled,
+      severity: AnalyticsSeverity.Medium,
+    });
+    await db.insertSettings({ disableBotCommandCompletions: oldValue ?? null });
+    throw e;
+  }
+}
+
 export async function updateEnableTelemetry(value: boolean) {
   const existing = await db.getSettings();
   const oldValue = existing?.enableTelemetry;

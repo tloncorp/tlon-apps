@@ -4,6 +4,7 @@ import {
   changeMessageFilter,
   completeWayfindingSplash,
   updateCalmSetting,
+  updateDisableBotCommandCompletions,
   updateDisableTlonInfraEnhancement,
   updateEnableTelemetry,
   updateShowDeleteMarkers,
@@ -61,6 +62,38 @@ describe('updateShowDeleteMarkers', () => {
   });
 });
 
+describe('updateDisableBotCommandCompletions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.insertSettings.mockResolvedValue(undefined);
+    mocks.setSetting.mockResolvedValue(undefined);
+  });
+
+  it('saves the preference locally and remotely', async () => {
+    mocks.getSettings.mockResolvedValue({});
+
+    await updateDisableBotCommandCompletions(true);
+
+    expect(mocks.insertSettings).toHaveBeenCalledWith({
+      disableBotCommandCompletions: true,
+    });
+    expect(mocks.setSetting).toHaveBeenCalledWith(
+      'disableBotCommandCompletions',
+      true
+    );
+  });
+
+  // Never set reads as on, so turning it on again sends nothing.
+  it('skips the poke when the value is unchanged', async () => {
+    mocks.getSettings.mockResolvedValue({});
+
+    await updateDisableBotCommandCompletions(false);
+
+    expect(mocks.insertSettings).not.toHaveBeenCalled();
+    expect(mocks.setSetting).not.toHaveBeenCalled();
+  });
+});
+
 describe('completeWayfindingSplash', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -105,6 +138,11 @@ describe('rollback when no setting was stored before', () => {
       'updateDisableTlonInfraEnhancement',
       () => updateDisableTlonInfraEnhancement(true),
       'disableTlonInfraEnhancement',
+    ],
+    [
+      'updateDisableBotCommandCompletions',
+      () => updateDisableBotCommandCompletions(true),
+      'disableBotCommandCompletions',
     ],
     [
       'updateEnableTelemetry',
