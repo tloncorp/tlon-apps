@@ -1151,6 +1151,18 @@ export const useDeskSupportsBotModels = (): boolean | null =>
   );
 
 /**
+ * Whether the user's own desk reads a trusted bot's live command argument
+ * values from the bot, as the client capability has it: null until sync
+ * start has set it. Like useDeskSupportsBotCommands it does not read the
+ * stored app info, so no read is sent before sync start.
+ */
+export const useDeskSupportsCommandCompletions = (): boolean | null =>
+  useSyncExternalStore(
+    api.onDeskSupportsCommandCompletionsChange,
+    api.getDeskSupportsCommandCompletionsState
+  );
+
+/**
  * One Bucket's manifest, as reduced from the %buckets subscription.
  *
  * Invalidated by the tables the reducer writes, so an update arriving on that

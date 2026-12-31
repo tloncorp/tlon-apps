@@ -22,7 +22,7 @@ const switchArg: StewardCommandArg = {
 };
 
 const answerArgs: StewardCommandArg[] = [
-  { type: 'word', help: 'request id', optional: true },
+  { type: 'word', help: 'request id', optional: true, live: true },
   { type: 'word', help: 'button token', optional: true },
 ];
 
@@ -108,10 +108,11 @@ export const harnessCommands: StewardCommand[] = [
       type: { fork: [{ tell: 'list' }, { cmd: modelCommands }, 'word'] },
       help: 'model or provider/model',
       optional: true,
+      live: true,
     },
   ]),
   command('models', "List connected providers or a provider's models", [
-    { type: 'word', help: 'provider', optional: true },
+    { type: 'word', help: 'provider', optional: true, live: true },
     { type: { fork: [{ tell: 'all' }, 'numb'] }, help: 'page', optional: true },
   ]),
   command('zdr', 'Show or set zero data retention routing', [switchArg]),
@@ -140,7 +141,7 @@ export const harnessCommands: StewardCommand[] = [
     line('text', false),
   ]),
   command('forget', 'Forget a memory without erasing source history', [
-    { type: 'word', help: 'name', optional: false },
+    { type: 'word', help: 'name', optional: false, live: true },
   ]),
   command('work', 'Read work or prepare a human-confirmed change', [
     {
@@ -177,14 +178,14 @@ export const harnessCommands: StewardCommand[] = [
   command(
     'unban',
     'Unblock a ship',
-    [{ type: 'ship', help: 'ship', optional: false }],
+    [{ type: 'ship', help: 'ship', optional: false, live: true }],
     true
   ),
   command(
     'revoke',
     "Take back a ship's access in one place, dm or a channel",
     [
-      { type: 'ship', help: 'ship', optional: false },
+      { type: 'ship', help: 'ship', optional: false, live: true },
       {
         type: { fork: [{ tell: 'dm' }, 'word'] },
         help: 'dm or channel nest',

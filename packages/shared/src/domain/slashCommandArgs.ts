@@ -1,4 +1,8 @@
-import type { StewardCommandArg, StewardCommandArgType } from '@tloncorp/api';
+import type {
+  StewardCommandArg,
+  StewardCommandArgType,
+  StewardCompletionValue,
+} from '@tloncorp/api';
 
 // What the bot's parser separates words with
 // (packages/harness/desk/lib/harness-command-parser.hoon, `white`).
@@ -27,6 +31,17 @@ export interface SlashCommandArgumentCandidate {
   // The word as the user typed it, read as a free kind; selecting it changes
   // nothing.
   own?: boolean;
+  // A value the bot offered when asked, rather than one it declared.
+  live?: boolean;
+}
+
+/**
+ * Where a live argument sits in a command's declaration: the command and any
+ * subcommands down to its argument list, and its 1-based place in that list.
+ */
+export interface SlashCommandLiveArgument {
+  names: string[];
+  index: number;
 }
 
 export interface SlashCommandArgumentCompletion {
@@ -38,14 +53,20 @@ export interface SlashCommandArgumentCompletion {
   // The whole word at the cursor, which a selection replaces.
   start: number;
   end: number;
-  // The candidates that start with `query`, in the bot's order of preference.
+  // The candidates that start with `query`: the declared ones in the bot's
+  // order of preference, then the live values it offered.
   candidates: SlashCommandArgumentCandidate[];
-  // How many fixed candidates there are before `query` filters them.
+  // How many declared and live candidates there are before `query` filters
+  // them.
   total: number;
   // Beside fixed candidates, the kind of word the user may write instead,
   // named when nothing typed is offered as their own and no candidate is
   // typed in full; null otherwise.
   freeKind: SlashCommandFreeKind | null;
+  // The argument at the cursor when the bot offers values for it on demand.
+  live: SlashCommandLiveArgument | null;
+  // Its values are being read and none are known yet.
+  loading: boolean;
 }
 
 export interface SlashCommandArgumentSelection {
@@ -57,8 +78,13 @@ export interface SlashCommandArgumentSelection {
 // Where the parser stands after some words: the declared arguments still to
 // come, from `from` on, or inside a `line`, which runs to the end of the
 // message.
+// `names` are the command and the subcommands that led to `entries`.
 type ParseState =
-  | { entries: readonly StewardCommandArg[]; from: number }
+  | {
+      entries: readonly StewardCommandArg[];
+      from: number;
+      names: readonly string[];
+    }
   | 'line';
 
 function alternatives(type: StewardCommandArgType): StewardCommandArgType[] {
@@ -101,7 +127,7 @@ function restIsOptional(
 function advance(state: ParseState, word: string): ParseState[] {
   if (state === 'line') return ['line'];
   const next: ParseState[] = [];
-  const { entries } = state;
+  const { entries, names } = state;
   for (let i = state.from; i < entries.length; i++) {
     for (const type of alternatives(entries[i].type)) {
       if (!reads(type, word)) continue;
@@ -110,10 +136,10 @@ function advance(state: ParseState, word: string): ParseState[] {
       } else if (typeof type === 'object' && 'cmd' in type) {
         const sub = type.cmd.find((entry) => entry.name === word);
         if (sub && restIsOptional(entries, i)) {
-          next.push({ entries: sub.args, from: 0 });
+          next.push({ entries: sub.args, from: 0, names: [...names, word] });
         }
       } else {
-        next.push({ entries, from: i + 1 });
+        next.push({ entries, from: i + 1, names });
       }
     }
     if (!entries[i].optional) break;
@@ -138,19 +164,22 @@ function addCandidate(
 }
 
 // What the parser could read next from each state, in order of preference:
-// the fixed words and subcommands, and the kinds the user writes themselves.
+// the fixed words and subcommands, the kinds the user writes themselves, and
+// the first live argument among them, whose values follow as `more` says.
 function offers(states: ParseState[]): {
   help: string | null;
   candidates: SlashCommandArgumentCandidate[];
   free: SlashCommandFreeKind[];
+  live: (SlashCommandLiveArgument & { more: boolean }) | null;
 } {
   let help: string | null = null;
+  let live: (SlashCommandLiveArgument & { more: boolean }) | null = null;
   const candidates: SlashCommandArgumentCandidate[] = [];
   const free: SlashCommandFreeKind[] = [];
   const earlier: StewardCommandArgType[] = [];
   for (const state of states) {
     if (state === 'line') continue;
-    const { entries } = state;
+    const { entries, names } = state;
     for (let i = state.from; i < entries.length; i++) {
       const entry = entries[i];
       const more = i + 1 < entries.length;
@@ -179,12 +208,15 @@ function offers(states: ParseState[]): {
           continue;
         }
         help ??= entry.help || null;
+        if (entry.live) {
+          live ??= { names: [...names], index: i + 1, more };
+        }
         earlier.push(type);
       }
       if (!entry.optional) break;
     }
   }
-  return { help, candidates, free };
+  return { help, candidates, free, live };
 }
 
 // The words before the cursor, split as the parser reads them, and where the
@@ -213,25 +245,48 @@ function readCommand(
   }));
   const typing = WHITE.test(head[head.length - 1]) ? undefined : words.pop();
 
-  let states: ParseState[] = [{ entries: command.args, from: 0 }];
+  let states: ParseState[] = [
+    { entries: command.args, from: 0, names: [command.command.slice(1)] },
+  ];
   for (const { word } of words) {
     states = states.flatMap((state) => advance(state, word));
   }
   return { command, typing, states };
 }
 
+/** A bot's values for a live argument, or `loading` while none are known. */
+export type SlashCommandLiveValues =
+  | readonly StewardCompletionValue[]
+  | 'loading';
+
+// A word typed out in full leads, ahead of longer words it begins, so it is
+// the one Enter stands on.
+function fittingFirst(
+  candidates: SlashCommandArgumentCandidate[],
+  query: string
+): SlashCommandArgumentCandidate[] {
+  const typed = query.toLowerCase();
+  return candidates
+    .filter((c) => c.value.startsWith(typed))
+    .sort((a, b) => Number(b.value === query) - Number(a.value === query));
+}
+
 /**
  * What can be completed at the cursor once a slash command's name is typed:
  * the declared argument the cursor is in, its help, and the fixed words and
  * subcommands that fit there, mirroring the bot's parser
- * (packages/harness/desk/lib/harness-command-parser.hoon). Null when the text
- * is not a known command with arguments, the cursor is still in the name or
- * in free text past a `line`'s first word, or nothing can follow.
+ * (packages/harness/desk/lib/harness-command-parser.hoon). Where that
+ * argument is live, `live` gives its values as last read from the bot; they
+ * follow the declared candidates, less any the bot declared, and only
+ * suggest: a word not among them still sends. Null when the text is not a
+ * known command with arguments, the cursor is still in the name or in free
+ * text past a `line`'s first word, or nothing can follow.
  */
 export function completeSlashCommandArgument(
   text: string,
   cursor: number,
-  commands: readonly SlashCommandWithArgs[]
+  commands: readonly SlashCommandWithArgs[],
+  live?: SlashCommandLiveValues
 ): SlashCommandArgumentCompletion | null {
   const read = readCommand(text, cursor, commands);
   if (!read) return null;
@@ -241,24 +296,41 @@ export function completeSlashCommandArgument(
   const end =
     cursor + (text.slice(cursor).match(/^[^ \t\n\r]*/)?.[0].length ?? 0);
 
-  const { help, candidates, free } = offers(states);
+  const offered = offers(states);
+  const { help, candidates, free } = offered;
   if (help === null && candidates.length === 0) return null;
-  const typed = query.toLowerCase();
-  // A word typed out in full leads, ahead of longer words it begins, so it is
-  // the one Enter stands on.
-  const fitting = candidates
-    .filter((c) => c.value.startsWith(typed))
-    .sort((a, b) => Number(b.value === query) - Number(a.value === query));
 
-  // Where the user may also write a word of their own beside the fixed
-  // choices, say so: as a candidate for what is typed, or by naming the kind
-  // that could be.
+  const liveArgument = offered.live;
+  const liveCandidates: SlashCommandArgumentCandidate[] = [];
+  if (liveArgument && live && live !== 'loading') {
+    const taken = new Set(candidates.map((c) => c.value));
+    for (const entry of live) {
+      const value = String(entry.value);
+      if (taken.has(value)) continue;
+      taken.add(value);
+      liveCandidates.push({
+        value,
+        kind: entry.type,
+        ...(entry.help ? { description: entry.help } : {}),
+        more: liveArgument.more,
+        live: true,
+      });
+    }
+  }
+  const fitting = fittingFirst(candidates, query);
+  const fittingLive = fittingFirst(liveCandidates, query);
+  const total = candidates.length + liveCandidates.length;
+
+  // Where the user may also write a word of their own beside the choices,
+  // say so: as a candidate for what is typed, or by naming the kind that
+  // could be. The user's own word sits between the declared and the live
+  // candidates, so live values landing later do not move it.
   let freeKind: SlashCommandFreeKind | null = null;
   const shown = [...fitting];
   if (
-    candidates.length > 0 &&
+    total > 0 &&
     free.length > 0 &&
-    !fitting.some((c) => c.value === query)
+    ![...fitting, ...fittingLive].some((c) => c.value === query)
   ) {
     const kind = query ? free.find((type) => reads(type, query)) : undefined;
     if (kind) {
@@ -267,6 +339,7 @@ export function completeSlashCommandArgument(
       freeKind = free[0];
     }
   }
+  shown.push(...fittingLive);
   return {
     command: command.command,
     help,
@@ -274,8 +347,12 @@ export function completeSlashCommandArgument(
     start,
     end,
     candidates: shown,
-    total: candidates.length,
+    total,
     freeKind,
+    live: liveArgument
+      ? { names: liveArgument.names, index: liveArgument.index }
+      : null,
+    loading: liveArgument !== null && live === 'loading',
   };
 }
 

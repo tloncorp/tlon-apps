@@ -31,6 +31,8 @@ describe('completeSlashCommandArgument', () => {
       ],
       total: 2,
       freeKind: null,
+      live: null,
+      loading: false,
     });
   });
 
@@ -295,6 +297,140 @@ describe("a word of the user's own beside fixed choices", () => {
       candidates: [],
       freeKind: null,
     });
+  });
+});
+
+describe('live values', () => {
+  const live = (
+    text: string,
+    values?: Parameters<typeof completeSlashCommandArgument>[3]
+  ) => completeSlashCommandArgument(text, text.length, commands, values);
+
+  const models = [
+    { type: 'word', value: 'claude-fable-5-2', help: 'Claude Fable 5.2' },
+    { type: 'word', value: 'list' },
+    { type: 'word', value: 'gpt-6' },
+  ] as const;
+
+  test('a live argument gives its address: the names and its place', () => {
+    expect(live('/forget ')?.live).toEqual({ names: ['forget'], index: 1 });
+    expect(live('/allow ')?.live).toEqual({ names: ['allow'], index: 1 });
+    expect(live('/model ')?.live).toEqual({ names: ['model'], index: 1 });
+    expect(live('/zdr ')?.live).toBeNull();
+    // The second argument of /models is not live.
+    expect(live('/models openai ')?.live).toBeNull();
+  });
+
+  test('the address follows subcommands down to the innermost list', () => {
+    const nested = [
+      {
+        command: '/top' as const,
+        args: [
+          {
+            type: {
+              cmd: [
+                {
+                  name: 'sub',
+                  description: '',
+                  args: [
+                    { type: 'word' as const, help: 'first', optional: false },
+                    {
+                      type: 'word' as const,
+                      help: 'second',
+                      optional: false,
+                      live: true,
+                    },
+                  ],
+                },
+              ],
+            },
+            help: 'action',
+            optional: false,
+          },
+        ],
+      },
+    ];
+    const at = (text: string) =>
+      completeSlashCommandArgument(text, text.length, nested);
+    expect(at('/top sub ')?.live).toBeNull();
+    expect(at('/top sub one ')?.live).toEqual({
+      names: ['top', 'sub'],
+      index: 2,
+    });
+  });
+
+  test('live values follow the declared candidates, less any declared', () => {
+    expect(live('/model ', models)).toMatchObject({
+      candidates: [
+        { value: 'list', kind: 'tell' },
+        { value: 'default', kind: 'cmd' },
+        {
+          value: 'claude-fable-5-2',
+          kind: 'word',
+          description: 'Claude Fable 5.2',
+          more: false,
+          live: true,
+        },
+        { value: 'gpt-6', kind: 'word', live: true },
+      ],
+      total: 4,
+      loading: false,
+    });
+  });
+
+  test('what is typed filters them as it filters declared ones', () => {
+    expect(values('/model g')).toEqual(['g']);
+    expect(live('/model g', models)?.candidates.map((c) => c.value)).toEqual([
+      'g',
+      'gpt-6',
+    ]);
+    expect(
+      live('/model gpt-6', models)?.candidates.map((c) => [c.value, c.own])
+    ).toEqual([['gpt-6', undefined]]);
+  });
+
+  test('each value has the kind its type gives', () => {
+    const ships = [
+      { type: 'ship', value: '~sampel' },
+      { type: 'numb', value: 7 },
+    ] as const;
+    expect(live('/unban ', ships)?.candidates).toEqual([
+      { value: '~sampel', kind: 'ship', more: false, live: true },
+      { value: '7', kind: 'numb', more: false, live: true },
+    ]);
+  });
+
+  test("values only suggest: a word not among them is offered as the user's own", () => {
+    const names = [{ type: 'word', value: 'launch-day' }] as const;
+    expect(live('/forget ', names)).toMatchObject({
+      candidates: [{ value: 'launch-day', live: true }],
+      freeKind: 'word',
+    });
+    expect(live('/forget other', names)).toMatchObject({
+      candidates: [{ value: 'other', own: true }],
+      freeKind: null,
+    });
+  });
+
+  test("the user's own word sits before the live values", () => {
+    expect(
+      live('/model g', [{ type: 'word', value: 'gpt-6' }])?.candidates.map(
+        (c) => c.value
+      )
+    ).toEqual(['g', 'gpt-6']);
+  });
+
+  test('loading is said only for a live argument', () => {
+    expect(live('/forget ', 'loading')?.loading).toBe(true);
+    expect(live('/model ', 'loading')).toMatchObject({
+      loading: true,
+      candidates: [{ value: 'list' }, { value: 'default' }],
+    });
+    expect(live('/zdr ', 'loading')?.loading).toBe(false);
+    expect(live('/zdr ', models)?.candidates.map((c) => c.value)).toEqual([
+      'on',
+      'off',
+    ]);
   });
 });
 
