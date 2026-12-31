@@ -2999,7 +2999,8 @@ description, its arguments as JSON for the client to complete, and a hint
 made from them for a client that does not (`desk/lib/harness-command-json.hoon`).
 An argument is `{type, help, optional}`, where `type` is `"line"`, `"word"`,
 `"numb"`, `"ship"`, `{"tell": word}`, `{"fork": [type, ...]}` or
-`{"cmd": [{name, description, args}, ...]}`. The hint brackets an optional
+`{"cmd": [{name, description, args}, ...]}`. An argument whose values the
+bot can list also carries `live: true`. The hint brackets an optional
 argument and angle-brackets a required one, lists a choice's alternatives
 between bars, and summarises a choice of more than four subcommands, such as
 `/work`'s, by its help. `desk/tests/fixtures/commands/published.json` is the
