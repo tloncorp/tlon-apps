@@ -76,12 +76,29 @@ export const workCommands: StewardSubcommand[] = [
   work('details', 'Show a prepared change in full', 'request'),
 ];
 
+// Every command not named here weighs 0.
+const weights: Record<string, number> = {
+  help: 7,
+  status: 6,
+  model: 5,
+  models: 4,
+  context: 3,
+  compact: 2,
+  new: 1,
+};
+
 const command = (
   name: string,
   description: string,
   args: StewardCommandArg[],
   ownerOnly = false
-): StewardCommand => ({ name, description, ownerOnly, args });
+): StewardCommand => ({
+  name,
+  description,
+  ownerOnly,
+  args,
+  weight: weights[name] ?? 0,
+});
 
 export const harnessCommands: StewardCommand[] = [
   command('help', 'List conversation commands', []),

@@ -287,11 +287,13 @@ describe('buildPublishedHarnessManifest', () => {
     expect(option.keywords).toBeUndefined();
   });
 
-  test("keeps the bot's order and its flags", () => {
+  test('orders by weight, then by name, and keeps the flags', () => {
     const manifest = buildPublishedHarnessManifest([
-      { name: 'stop', description: 'Stop', ownerOnly: false },
+      { name: 'stop', description: 'Stop', ownerOnly: false, weight: 0 },
       { name: 'forget', description: 'Forget', hint: 'name', ownerOnly: true },
-      { name: 'help', description: 'Help', ownerOnly: false },
+      { name: 'status', description: 'Status', ownerOnly: false, weight: 1 },
+      { name: 'help', description: 'Help', ownerOnly: false, weight: 2 },
+      { name: 'ban', description: 'Ban', ownerOnly: true, weight: 0 },
     ]);
     expect(manifest.agent).toBe('harness');
     expect(
@@ -302,9 +304,26 @@ describe('buildPublishedHarnessManifest', () => {
         hint,
       }))
     ).toEqual([
-      { command: '/stop', priority: 1, ownerOnly: false, hint: undefined },
-      { command: '/forget', priority: 2, ownerOnly: true, hint: 'name' },
-      { command: '/help', priority: 3, ownerOnly: false, hint: undefined },
+      { command: '/help', priority: 1, ownerOnly: false, hint: undefined },
+      { command: '/status', priority: 2, ownerOnly: false, hint: undefined },
+      { command: '/ban', priority: 3, ownerOnly: true, hint: undefined },
+      { command: '/forget', priority: 4, ownerOnly: true, hint: 'name' },
+      { command: '/stop', priority: 5, ownerOnly: false, hint: undefined },
+    ]);
+  });
+
+  test('a list from a bot that sends no weights is alphabetical', () => {
+    const manifest = buildPublishedHarnessManifest(
+      ['stop', 'help', 'forget'].map((name) => ({
+        name,
+        description: name,
+        ownerOnly: false,
+      }))
+    );
+    expect(manifest.commands.map(({ command }) => command)).toEqual([
+      '/forget',
+      '/help',
+      '/stop',
     ]);
   });
 

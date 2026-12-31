@@ -394,16 +394,16 @@ describe('selectBotSlashCommandManifest with a published list', () => {
     .filter((option) => option.ownerOnly)
     .map((option) => option.command);
 
-  test("the owner gets the bot's list in its order", () => {
+  test("the owner gets the bot's list, by name when it sends no weights", () => {
     const manifest = selectBotSlashCommandManifest({
       ...harnessDm,
       ownership: 'owner',
       published,
     });
     expect(manifest?.commands.map((c) => [c.command, c.subtitle])).toEqual([
-      ['/stop', 'Cancel everything'],
-      ['/help', 'List commands'],
       ['/forget', 'Forget'],
+      ['/help', 'List commands'],
+      ['/stop', 'Cancel everything'],
     ]);
   });
 

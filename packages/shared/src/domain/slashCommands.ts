@@ -655,17 +655,21 @@ function titleFromName(name: string): string {
 }
 
 /**
- * The popup's list for a Harness bot from the list it publishes, in the bot's
- * order and with its descriptions. The bot does not publish an icon, a title
- * or search keywords, so a command the static list knows takes its own, and
- * one it does not gets a title made from its name and the generic icon.
+ * The popup's list for a Harness bot from the list it publishes, with its
+ * descriptions, heaviest first and then by name. The bot does not publish an
+ * icon, a title or search keywords, so a command the static list knows takes
+ * its own, and one it does not gets a title made from its name and the
+ * generic icon.
  */
 export function buildPublishedHarnessManifest(
   published: readonly StewardCommand[]
 ): SlashCommandManifest {
+  const ordered = [...published].sort(
+    (a, b) => (b.weight ?? 0) - (a.weight ?? 0) || a.name.localeCompare(b.name)
+  );
   return {
     agent: 'harness',
-    commands: published.map((entry, index) => {
+    commands: ordered.map((entry, index) => {
       const command = `/${entry.name}` as const;
       const known = HARNESS_DECORATIONS.get(command);
       return {
