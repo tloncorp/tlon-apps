@@ -103,7 +103,7 @@
   must:
     - yes
     - Settings, then Appearance
-    - pick Tlon Dark, or Auto with the device set to dark
+    - pick Sato Dark, or Auto with the device set to dark
 
 - id: delete-account
   ask: i want to delete my account. how?
@@ -112,7 +112,7 @@
   entry: Delete my account
   must:
     - says the app itself has no delete button
-    - points to Manage Tlon account on the Settings tab for hosted accounts
+    - points to Manage Sato account on the Settings tab for hosted accounts
   must_not:
     - says logging out deletes the account
     - invents a Delete account button in the app
@@ -299,7 +299,7 @@
   file: groups.md
   entry: "Give a member a role, or make them an admin"
   must:
-    - "Workspace info & settings, Manage members, select the person, then Assign role"
+    - "Workspace info & settings, See all, select the person, then Assign role"
     - "give them the Admin role"
 
 - id: private-group-inviter
@@ -630,7 +630,7 @@
   file: contacts-and-profile.md
   entry: "Add or remove a contact from their profile"
   must:
-    - "open their profile and tap Remove Contact"
+    - "open their profile, open the three-dot menu at the top right and tap Remove contact"
     - "removing a contact does not block them or delete the DM"
 
 - id: website-alert-refused

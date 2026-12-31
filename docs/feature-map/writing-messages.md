@@ -37,7 +37,7 @@ Phone: tap the plus icon to the left of the message box, then `Voice Memo`. Reco
 Notes: it sends straight away as its own message, without going through the message box. If the microphone is blocked you'll see `Missing microphone access`. Recording stops if you leave the app. Where the phone supports it, a transcript made on the device is sent with the audio. Desktop can't record; attach an audio file with the plus icon and it plays as audio in the chat.
 
 ## What can I attach, and how big?
-<!-- src: packages/app/ui/contexts/attachmentRules.ts, packages/app/ui/contexts/attachment.tsx, packages/app/utils/filepicker.ts, packages/app/ui/components/AttachmentSheet.tsx, packages/shared/src/store/storage/storageActions.ts -->
+<!-- src: packages/app/ui/utils/showAttachmentError.ts, packages/app/ui/contexts/attachmentRules.ts, packages/app/ui/contexts/attachment.tsx, packages/app/utils/filepicker.ts, packages/app/ui/components/AttachmentSheet.tsx, packages/shared/src/store/storage/storageActions.ts -->
 
 Notes: any type of file can be attached, and several photos or files can go in one message. A video has to travel alone: add one alongside something else and you get `Video posts support one video and optional text only.` Videos must be MP4, MOV or WebM, and on a phone they must be under 150 MB. On a phone, anything the app turns down shows an `Unable to attach` alert with the reason. Photos are resized before upload so the longest side is 1200 pixels; GIFs go up unchanged. The app sets no size limit of its own on other files.
 

@@ -103,26 +103,21 @@ Phone: a post that didn't go through shows "Tap to retry" in red at the bottom r
 Desktop: the same spot reads "Click to retry".
 Notes: the same message shows when an edit or a delete failed to go through.
 
-## What is a Bucket, and how do I turn Buckets on?
-<!-- src: packages/app/lib/featureFlags.ts, packages/app/ui/components/FeatureFlagScreenView.tsx, packages/app/ui/components/SettingsScreenView.tsx, packages/app/features/settings/FeatureFlagScreen.tsx, packages/app/ui/components/ManageChannels/CreateChannelSheet.tsx, packages/app/ui/components/BucketsChannel/BucketsPostCollection.tsx -->
-<!-- flag: buckets -->
-<!-- covers: flag:buckets -->
+## What is a Bucket, and who can make one?
+<!-- src: packages/app/ui/components/ManageChannels/CreateChannelSheet.tsx, packages/app/ui/components/BucketsChannel/BucketsPostCollection.tsx, packages/app/ui/components/SettingsScreenView.tsx -->
 
-Phone: a Bucket is a channel that holds shared files and folders instead of messages. It is experimental and off by default. To be able to make one, open the Settings tab, tap `Experimental features`, and switch on `Buckets channels`.
-Desktop: Settings in the left rail, then `Experimental features`.
-Notes: the switch only adds `Buckets` to the channel types offered when you create a channel. It is set per device. A Bucket that already exists in a group shows in the channel list and works for members who haven't flipped the switch.
+Phone: a Bucket is a channel that holds shared files and folders instead of messages. Admins on a hosted account are offered `Buckets` as a channel type when they create a channel; there is no switch to turn on first.
+Notes: a Bucket that already exists in a group shows in the channel list and works for every member. Only the admin who creates one needs a hosted account.
 
 ## Create a Bucket in a group
 <!-- src: packages/app/ui/components/ManageChannels/CreateChannelSheet.tsx, packages/app/ui/components/ManageChannels/ManageChannelsShared.tsx, packages/shared/src/store/channelActions.ts, packages/shared/src/store/dbHooks.ts -->
-<!-- flag: buckets -->
 
-Phone: once Buckets are turned on in experimental features, start a `New channel` from the group's channel settings. In the `Create a new channel` sheet, type a title, pick `Buckets` (`Shared files for members and agents`) under `Channel type`, and tap `Create channel`.
-Who: group admins only, and only in groups hosted on Tlon. Your node's backend must also be recent enough to support Buckets.
+Phone: start a `New channel` from the group's channel settings. In the `Create a new channel` sheet, type a title, pick `Buckets` (`Shared files for members and agents`) under `Channel type`, and tap `Create channel`.
+Who: group admins only, on a hosted account, and only in groups hosted on Tlon. Your node's backend must also be recent enough to support Buckets.
 Notes: when the group's host doesn't qualify, `Buckets` is left off the list and the sheet says `Buckets are currently available only in workspaces hosted on Tlon.`
 
 ## Add files, photos or a folder to a Bucket
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx, packages/app/ui/components/BucketsChannel/BucketsDropTarget.tsx -->
-<!-- flag: buckets -->
 
 Phone: open the Bucket and tap `New` at the top right. Choose `Upload files`, `Choose photos` or `New folder`. For a folder, type a name and tap `Create folder`. Whatever you add goes into the folder you have open.
 Desktop: use the same `New` button, or drag files onto the list; it shows `Drop to upload`.
@@ -131,7 +126,6 @@ Notes: you can pick several files or photos at once. A bar at the bottom tracks 
 
 ## Rename, move or delete a file or folder in a Bucket
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx -->
-<!-- flag: buckets -->
 
 Phone: press and hold the row, or tap its three-dot button. The menu has rename, move and delete options, worded for a file or a folder. To rename, type the new name and tap `Rename`. To move, pick a destination from the list: the Bucket's top level or any folder, except a folder itself and the folders inside it.
 Desktop: hover the row and click its three-dot button.
@@ -140,7 +134,6 @@ Notes: deleting a file happens at once, with no confirmation. Deleting a folder 
 
 ## Search a Bucket
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx -->
-<!-- flag: buckets -->
 
 Phone: tap the magnifying glass at the top of the Bucket and start typing. Results come from the whole Bucket, whichever folder you were in, and show their folder paths. Tap a file to preview it or a folder to open it; the back arrow returns to search.
 Desktop: in a wide window, results open in place. Leaving a file preview returns to its folder's list.
@@ -148,7 +141,6 @@ Notes: the search screen explains its reach: `Search filenames, folders, and mem
 
 ## Open, preview or download a file in a Bucket
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/ui/components/BucketsChannel/BucketFileViewer.tsx, packages/app/ui/components/BucketsChannel/BucketFileViewer.native.tsx, packages/app/ui/components/BucketsChannel/BucketFileViewer.shared.ts, packages/app/ui/components/BucketsChannel/BucketFileViewerScriptsBanner.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx, packages/app/features/top/BucketFileScreen.tsx, packages/app/features/buckets/BucketsLiveFile.tsx -->
-<!-- flag: buckets -->
 <!-- covers: route:BucketFile -->
 
 Phone: tap a file to open its preview on a separate screen. Pictures, videos, PDFs, web pages (.html files) and text files (such as .txt, .md, .json or .csv, up to 2 MB) open inside the app. A web page shows rendered, titled with its own title. If it has scripts, a bar at the top says `For security reasons, interactivity on this page is disabled by default.` Tap `Enable` to let them run. `Open` at the top right hands it to your browser or another app. To skip the preview, press and hold the file, or tap its three-dot button, then `Download`.
@@ -157,7 +149,6 @@ Notes: on the phone, the preview's back arrow returns to the list, or to search 
 
 ## Browse folders in a Bucket
 <!-- src: packages/app/features/buckets/BucketsLiveChannel.tsx, packages/app/features/top/BucketFolderScreen.tsx, packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/top/ChannelScreen.tsx, packages/app/ui/components/Channel/index.tsx -->
-<!-- flag: buckets -->
 <!-- covers: route:BucketFolder -->
 
 Phone: tap a folder to open it. Its name appears at the top. Each folder opens on its own screen; the back arrow returns to the screen you opened it from, so nested folders let you go back one level at a time. At the Bucket's top level, back leaves the Bucket.
@@ -166,14 +157,12 @@ Notes: if someone deletes the folder you are in, the app leaves that folder auto
 
 ## A Bucket upload failed or is waiting
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/buckets/useLiveBucket.ts, packages/app/features/buckets/bucketUploadQueue.ts, packages/app/features/buckets/bucketUploadPreflight.ts, packages/app/features/buckets/bucketUploadFinish.ts -->
-<!-- flag: buckets -->
 
 Phone: `Waiting to upload` means the file is queued; up to three uploads run at once. `Cancel` stops a waiting or running upload. A failed row shows its reason with `Retry` and `Remove`. In the bottom bar, `Retry all` retries several failures and `Remove failed` dismisses them; with one failure these read `Retry` and `Remove`.
 Notes: empty files, files larger than 5 GB and files whose size can't be determined fail before uploading. `Uploaded, but the host has not confirmed it yet` means the file may already be there; retry checks that upload again. Removing a failed attempt does not delete a file that was published successfully.
 
 ## Copy a link to a file in a Bucket
 <!-- src: packages/app/ui/components/BucketsChannel/BucketsChannel.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx, packages/app/features/buckets/bucketLinkCopy.ts -->
-<!-- flag: buckets -->
 
 Phone: press and hold the file, or tap its three-dot button, then tap `Copy link`.
 Desktop: hover the file's row and click the three-dot button.
@@ -181,6 +170,5 @@ Notes: the link is temporary. A message confirms the copy and says how many minu
 
 ## What Buckets don't do
 <!-- src: packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChannelScreen.tsx, packages/app/ui/components/BucketsChannel/BucketsPostCollection.tsx, packages/app/features/buckets/BucketsLiveChannel.tsx, packages/api/src/types/PostCollectionConfiguration.ts, packages/app/ui/components/ForwardToChannelSheet.tsx, packages/app/features/top/GroupChannelsScreen.tsx -->
-<!-- flag: buckets -->
 
-Notes: a Bucket holds files only. It has no messages, comments or reactions, never shows an unread badge, and has no notification setting. There is no press-and-hold message menu, and a Bucket is never offered as a place to forward or share something to. The app does not offer a way to leave a Bucket or to delete the Bucket channel itself, so its info screen has no rows for notifications, leaving or deleting; only the files and folders inside can be deleted. In a group's list of channels you haven't joined, a Bucket opens straight away instead of joining. Files can't be edited in place: download, change and upload again. If your node's backend is too old, opening a Bucket shows `Opening Buckets needs a newer version of the Tlon backend on your ship.`
+Notes: a Bucket holds files only. It has no messages, comments or reactions, never shows an unread badge, and has no notification setting. There is no press-and-hold message menu, and a Bucket is never offered as a place to forward or share something to. The app does not offer a way to leave a Bucket or to delete the Bucket channel itself, so its info screen has no rows for notifications, leaving or deleting; only the files and folders inside can be deleted. In a group's list of channels you haven't joined, a Bucket opens straight away instead of joining. Files can't be edited in place: download, change and upload again. If your node's backend is too old, opening a Bucket shows `Opening Buckets needs a newer version of the Sato backend on your ship.`

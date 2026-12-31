@@ -4,13 +4,13 @@ What every row on the Settings tab does (appearance, privacy, app info, bug repo
 
 ## What's on the Settings screen
 
-Phone: tap the gear in the tab bar. The rows run down one list, with no section headings: `Your profile` first, then your bot's rows if you have one, then `Contacts`, `Manage Tlon account`, `Notifications`, `Appearance`, `Privacy`, `Blocked users`, `App info`, `Report a bug`, `Experimental features` and `Tlon Messenger on the Web`. `Log out` sits on its own at the bottom.
+Phone: tap the gear in the tab bar. The rows run down one list: `Your profile` first, then `Invite people` when you have a personal invite link, then your bot's rows if you have one, then a `Usage` section (`Sato Storage` and `Bot tokens this month`, on a hosted account that shows them), then `Contacts`, `Manage Sato account`, `Notifications`, `Appearance`, `Privacy`, `Blocked users`, `App info`, `Report a bug`, `Experimental features` and `Sato on the Web`. `Log out` sits on its own at the bottom.
 Desktop: click the gear at the bottom of the left rail. The list is shorter: `Notifications`, `Appearance`, `Privacy`, `Blocked users`, `App info`, `Report a bug` and `Experimental features`. Each opens in the pane beside the list.
-Notes: `Notifications` and `Appearance` show their current choice under the name. `Your profile` opens your profile, `Contacts` your contact list, `Notifications` your notification level, and `Blocked users` the people you've blocked. `Manage Tlon account` and `Tlon Messenger on the Web` only show on hosted accounts.
+Notes: `Notifications` and `Appearance` show their current choice under the name. `Your profile` opens your profile, `Contacts` your contact list, `Notifications` your notification level, and `Blocked users` the people you've blocked. `Manage Sato account` and `Sato on the Web` only show on hosted accounts.
 
 ## Why is a Settings row missing for me
 
-Who: `Manage Tlon account` and `Tlon Messenger on the Web` are for accounts Tlon hosts, and neither shows in the desktop layout. A self-hosted node gets neither.
+Who: `Manage Sato account` and `Sato on the Web` are for accounts Tlon hosts, and neither shows in the desktop layout. A self-hosted node gets neither.
 Notes: with a hosted Tlonbot, the phone puts the bot's own rows (`Models`, `Connections`, `Permissions` and more) between `Your profile` and the rest. If the app can't use your hosted login just then, for example because it has expired, you get a single `Bot Settings` row instead, with a `Scheduled tasks` row under it when the app can show your bot's tasks, and a `Prompt files` row. On desktop a hosted bot always gets the single `Bot Settings` row, which opens the bot's settings in a new browser tab, and a `Prompt files` row. No hosted bot means no bot rows at all. Desktop also leaves out `Your profile`, `Contacts` and `Log out`. A browser window under 768 pixels wide gets the phone layout instead, which still has no `Log out`.
 
 ## Set my status from the Settings tab
@@ -20,9 +20,9 @@ Notes: this is a phone shortcut. Desktop's Settings has no `Your profile` row.
 
 ## Change the theme or turn on dark mode
 
-Phone: Settings tab, then `Appearance`. Under `Theme`, tap one of `Auto`, `Tlon Light`, `Tlon Dark`, `Dracula`, `Greenscreen`, `Gruvbox`, `Monokai`, `Nord`, `Peony` or `Solarized`.
+Phone: Settings tab, then `Appearance`. Under `Theme`, tap one of `Auto`, `Sato Light`, `Sato Dark`, `Dracula`, `Greenscreen`, `Gruvbox`, `Monokai`, `Nord`, `Peony` or `Solarized`.
 Desktop: the gear in the left rail, then `Appearance`.
-Notes: `Auto` follows your device's light or dark setting (`Uses your system appearance`). For dark mode pick `Tlon Dark`, or leave it on `Auto` with the device set to dark. The choice is saved to your node, not just to this device. There is no setting for text size.
+Notes: `Auto` follows your device's light or dark setting (`Uses your system appearance`). For dark mode pick `Sato Dark`, or leave it on `Auto` with the device set to dark. The choice is saved to your node, not just to this device. There is no setting for text size.
 
 ## Show or hide placeholders for deleted messages
 
@@ -74,14 +74,14 @@ Notes: your node always tries to build link previews itself. With the switch off
 
 ## Manage my Tlon account
 
-Phone: Settings tab, then `Manage Tlon account`. Tlon's account page opens inside the app under the title `Manage account`. Tap the back arrow to return.
+Phone: Settings tab, then `Manage Sato account`. Tlon's account page opens inside the app under the title `Manage account`. Tap the back arrow to return.
 Desktop: the row isn't shown. The page it opens lives at tlon.network/account.
 Who: people logged in to the phone app with a Tlon-hosted account. A self-hosted node has no Tlon account to manage.
 Notes: what you can do there is decided by Tlon's website; the app only displays the page. If your hosted login has expired you get `Logout Required` with `Cancel` and `Logout`. Log out, log back in, then try again.
 
 ## Delete my account
 
-Phone: the app has no delete button of its own. The closest thing is `Manage Tlon account` on the Settings tab, which shows Tlon's account page inside the app. What that page offers is up to Tlon's website, so look there. When you tap back, the app checks your account and logs you out if it can no longer find it.
+Phone: the app has no delete button of its own. The closest thing is `Manage Sato account` on the Settings tab, which shows Tlon's account page inside the app. What that page offers is up to Tlon's website, so look there. When you tap back, the app checks your account and logs you out if it can no longer find it.
 Who: hosted accounts only. A self-hosted node isn't a Tlon account, so the app has nothing to delete for it.
 Notes: logging out is not deleting. `Log out` only clears the app on that phone.
 
@@ -103,14 +103,14 @@ Notes: if the phone has no mail app, the links show `No mail app found` with the
 
 ## Turn on an experimental feature
 
-Phone: Settings tab, then `Experimental features`. Flip the switch beside the one you want: `Buckets channels` or `Markdown notebooks`. Below the switches are two text boxes, `Context lens gateway URL` and `Context lens gateway token`.
+Phone: Settings tab, then `Experimental features`. Flip the switch beside the one you want, `Markdown notebooks`. Below the switches are two text boxes, `Context lens gateway URL` and `Context lens gateway token`.
 Desktop: the gear in the left rail, then `Experimental features`.
 Who: everyone can open the screen. `Markdown notebooks` is only listed for Tlon staff.
 Notes: every switch starts off. They are saved on the device you set them on, not to your node, so set them again on each device.
 
 ## Log out
 
-Phone: Settings tab, scroll to the bottom and tap `Log out`. A `Log out from Tlon` prompt asks `Are you sure you want to log out?`. Tap `Log out now`, or `Cancel` to stay.
+Phone: Settings tab, scroll to the bottom and tap `Log out`. A `Log out from Sato` prompt asks `Are you sure you want to log out?`. Tap `Log out now`, or `Cancel` to stay.
 Desktop: Settings has no `Log out` row, in the browser or in the desktop app.
 Notes: logging out clears your saved login and the copy of your chats kept on that phone. It does not delete your account, and nothing is removed from your node, so your chats load again when you log back in. The app holds one account at a time: to use a different one, log out first.
 
@@ -122,7 +122,7 @@ Desktop: `Update your ship` has `Log out` in the desktop app but not in the brow
 ## Why are the other tabs locked right after I sign up
 
 Phone: at the start of first-time setup with your bot, only the Bot tab responds. Workspaces, Activity and Settings don't open yet. If you close the app during that stretch, it reopens in the same setup chat so you can carry on.
-Notes: this is expected, not a frozen app. The lock lifts when your bot accepts your setup choices, and it also has a safety timeout of about 30 seconds, so it should never last long. To leave before then, the three-dot menu at the top of the chat has `Log out`.
+Notes: this is expected, not a frozen app. The lock lifts when your bot accepts your setup choices, and it also has a safety timeout of about 30 seconds, so it should never last long.
 
 ## Sign up for a new account
 
@@ -132,7 +132,7 @@ Notes: signing up creates a Tlon-hosted account. If the number or email is alrea
 
 ## Join with an invite link or code
 
-Phone: on the first screen tap `Join with an invite`. On `Have an invite?`, type the link or code into `Invite code or link`, or tap `Paste`. Once the app recognises it you land on a sign-up screen titled `Accept invite`; finish signing up there. If you opened the app from an invite link, the first screen already shows the invite with a `Join with new account` button.
+Phone: if you opened the app from an invite link, the first screen shows the invite with a `Join with new account` button; tap it and finish signing up. Otherwise tap `Create account`, then `I have an invite link` on the `Create an account` sheet. On `Have an invite?`, type the link or code into `Invite code or link`, or tap `Paste`. Once the app recognises it you land on a sign-up screen titled `Accept invite`; finish signing up there.
 Notes: the invite card reads `Sent you a personal invite` for a personal invite, or names the group for a group invite. An invite the app can't match shows `No invite found`. You don't need an invite to sign up.
 
 ## I didn't get my code, or it says the code is wrong
@@ -142,7 +142,7 @@ Notes: `Confirmation code is incorrect or expired.` means ask for a new one. `Mu
 
 ## What sign-up asks after the code
 
-Phone: three short steps. `Nickname`: type the name people will see (30 characters at most) and tap `Next`. `Notifications`: pick how much you want to be notified and tap `Next`, then tap `Next` once more and choose Allow when the phone asks. Then a `Setting up` screen works through `Preparing your Tlon computer`, `Connecting to the network` and `Setting up your Tlonbot`.
+Phone: three short steps. Nickname: type the name people will see (30 characters at most) and tap `Next`. Notifications: pick how much you want to be notified and tap `Enable notifications` (`Next` if you leave them off), then choose Allow when the phone asks. Then a `Setting up` screen works through `Preparing your Sato’s computer`, `Connecting to the network` and `Setting up your Sato`.
 Notes: you can't go back during these steps. The notifications screen says you can change that choice any time; it lives under `Notifications` in Settings afterwards.
 
 ## Sign-up sent me to a waitlist
@@ -217,16 +217,16 @@ Notes: this is the only login the desktop app has. It offers no phone-number or 
 ## Log in on the web
 
 Desktop: in a browser, Tlon Messenger is served by your own node and has no login screen of its own. If you open it without being logged in to the node, the browser is sent to your node's address, where the node asks you to log in. Log in there and open Tlon Messenger again.
-Notes: on a hosted account the way in is Tlon's login page, tlon.network/login. On the phone, `Tlon Messenger on the Web` in Settings opens that page in your browser.
+Notes: on a hosted account the way in is Tlon's login page, tlon.network/login. On the phone, `Sato on the Web` in Settings opens that page in your browser.
 
-## The app showed a "Tlon Messenger is on the web" sheet
+## The app showed a "Sato is on the web" sheet
 
-Phone: this sheet, titled `Tlon Messenger is on the web`, appears the second time you open the app after logging in. `Visit tlon.io` opens Tlon's web login page in your browser. `Not now` closes it.
-Notes: either button, or swiping the sheet away, dismisses it for good. The dismissal is saved to your node, so it won't come back on another phone. To reach the web version later, hosted accounts have `Tlon Messenger on the Web` in Settings.
+Phone: this sheet, titled `Sato is on the web`, appears the second time you open the app after logging in. `Visit tlon.io` opens Tlon's web login page in your browser. `Not now` closes it.
+Notes: either button, or swiping the sheet away, dismisses it for good. The dismissal is saved to your node, so it won't come back on another phone. To reach the web version later, hosted accounts have `Sato on the Web` in Settings.
 
-## Close the "Get Tlon for iOS and Android" box on desktop
+## Close the "Get Sato for iOS and Android" box on desktop
 
-Desktop: the `Get Tlon for iOS and Android` box sits at the bottom of the `Home` sidebar. Click the X in its corner to close it. `App Store` and `Play Store` open the phone app's store pages in a new tab.
+Desktop: the `Get Sato for iOS and Android` box sits at the bottom of the `Home` sidebar. Click the X in its corner to close it. `App Store` and `Play Store` open the phone app's store pages in a new tab.
 Notes: closing it is saved to your node, so it stays gone after a reload and on other computers.
 
 ## The app says an update is required

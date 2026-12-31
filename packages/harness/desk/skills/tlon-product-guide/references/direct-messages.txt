@@ -31,7 +31,7 @@ Notes: an invite to a group DM has only `Accept` and `Deny`. Until you answer, y
 
 ## What tapping the name at the top of a DM does
 
-Phone: in a one-to-one DM, tap the person's name at the top. Their profile opens, with `Message`, `Add Contact` or `Remove Contact`, and `Block`.
+Phone: in a one-to-one DM, tap the person's name at the top. Their profile opens, with `Message`, `Add` (`Added` once they are a contact) and `Mute`; `Block` and `Remove contact` are in the three-dot menu.
 Notes: under the name the header shows the person's status, or `Direct message` if they have none. A group DM's header shows its name, or its members' names if it has none, and a member count. Tapping a group DM's header does nothing, even though a small arrow sits beside the name. DMs have no info or settings screen. Their options are in the menu you get by pressing and holding the DM on the Workspaces tab.
 
 ## Open the options menu for a DM
@@ -93,8 +93,8 @@ Desktop: look in the `Home` or `Messages` sidebar.
 Who: hosted accounts. The DM arrives during hosted signup.
 Notes: the app finds this DM by a fixed node ID, "~wittyr-witbes", which it treats as the Tlon team's node. It accepts the DM for you during signup, so you never see `Accept` and `Deny` on it. The DM from the person whose invite link you signed up with is accepted the same way. After that both behave like any other DM.
 
-## A DM appeared saying someone "is on Tlon Messenger"
+## A DM appeared saying someone "is on Sato"
 
-Phone: when someone from your synced phone contacts turns out to be on Tlon Messenger, the app adds an empty DM with them to your Workspaces list. Under their name it reads `is on Tlon Messenger`. Tap it and send a message to say hi.
+Phone: when someone from your synced phone contacts turns out to be on Sato, the app adds an empty DM with them to your Workspaces list. Under their name it reads `is on Sato`. Tap it and send a message to say hi.
 Who: accounts that have a phone number added and have synced their phone contacts.
 Notes: you didn't start this DM and neither did they. The app made the row so they're easy to find. The line under their name shows only while the chat has no messages.

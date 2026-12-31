@@ -88,3 +88,61 @@ Notes: read-only members can still open posts, read the comments, view and save 
 Phone: a post that didn't go through shows "Tap to retry" in red at the bottom right of its tile, where the comment count normally is. Tap it to send again.
 Desktop: the same spot reads "Click to retry".
 Notes: the same message shows when an edit or a delete failed to go through.
+
+## What is a Bucket, and who can make one?
+
+Phone: a Bucket is a channel that holds shared files and folders instead of messages. Admins on a hosted account are offered `Buckets` as a channel type when they create a channel; there is no switch to turn on first.
+Notes: a Bucket that already exists in a group shows in the channel list and works for every member. Only the admin who creates one needs a hosted account.
+
+## Create a Bucket in a group
+
+Phone: start a `New channel` from the group's channel settings. In the `Create a new channel` sheet, type a title, pick `Buckets` (`Shared files for members and agents`) under `Channel type`, and tap `Create channel`.
+Who: group admins only, on a hosted account, and only in groups hosted on Tlon. Your node's backend must also be recent enough to support Buckets.
+Notes: when the group's host doesn't qualify, `Buckets` is left off the list and the sheet says `Buckets are currently available only in workspaces hosted on Tlon.`
+
+## Add files, photos or a folder to a Bucket
+
+Phone: open the Bucket and tap `New` at the top right. Choose `Upload files`, `Choose photos` or `New folder`. For a folder, type a name and tap `Create folder`. Whatever you add goes into the folder you have open.
+Desktop: use the same `New` button, or drag files onto the list; it shows `Drop to upload`.
+Who: members who can write in that channel. Others don't see `New`.
+Notes: you can pick several files or photos at once. A bar at the bottom tracks uploads and says `You can keep browsing`. A file still uploading has `Cancel` on its row; a failed one has `Retry` and `Remove`.
+
+## Rename, move or delete a file or folder in a Bucket
+
+Phone: press and hold the row, or tap its three-dot button. The menu has rename, move and delete options, worded for a file or a folder. To rename, type the new name and tap `Rename`. To move, pick a destination from the list: the Bucket's top level or any folder, except a folder itself and the folders inside it.
+Desktop: hover the row and click its three-dot button.
+Who: members who can write in that channel. Read-only members only get the open, download and copy-link options.
+Notes: deleting a file happens at once, with no confirmation. Deleting a folder asks first: `This folder and everything inside it will be permanently deleted for everyone. This cannot be undone.` Confirm with `Delete folder`.
+
+## Search a Bucket
+
+Phone: tap the magnifying glass at the top of the Bucket and start typing. Results come from the whole Bucket, whichever folder you were in, and show their folder paths. Tap a file to preview it or a folder to open it; the back arrow returns to search.
+Desktop: in a wide window, results open in place. Leaving a file preview returns to its folder's list.
+Notes: the search screen explains its reach: `Search filenames, folders, and members across this Bucket.` It matches file and folder names (so files inside a matching folder show up too), file types, and the ship name of whoever last changed the item. It does not look inside files. Nothing matching shows `No results found`.
+
+## Open, preview or download a file in a Bucket
+
+Phone: tap a file to open its preview on a separate screen. Pictures, videos, PDFs, web pages (.html files) and text files (such as .txt, .md, .json or .csv, up to 2 MB) open inside the app. A web page shows rendered, titled with its own title. If it has scripts, a bar at the top says `For security reasons, interactivity on this page is disabled by default.` Tap `Enable` to let them run. `Open` at the top right hands it to your browser or another app. To skip the preview, press and hold the file, or tap its three-dot button, then `Download`.
+Desktop: the preview replaces the Bucket's list. Hover a row for its three-dot button. In the desktop app a web page shows without its scripts, so there is no `Enable` bar.
+Notes: on the phone, the preview's back arrow returns to the list, or to search if you opened a search result. Other types show `Preview unavailable` with `Open file`. Android PDFs show `Open PDF to view` instead.
+
+## Browse folders in a Bucket
+
+Phone: tap a folder to open it. Its name appears at the top. Each folder opens on its own screen; the back arrow returns to the screen you opened it from, so nested folders let you go back one level at a time. At the Bucket's top level, back leaves the Bucket.
+Desktop: a column on the left lists the top-level folders. Folders open in the list beside it. Inside a folder, click the Bucket's name above the list to return to the top level. A narrow window works like the phone.
+Notes: if someone deletes the folder you are in, the app leaves that folder automatically.
+
+## A Bucket upload failed or is waiting
+
+Phone: `Waiting to upload` means the file is queued; up to three uploads run at once. `Cancel` stops a waiting or running upload. A failed row shows its reason with `Retry` and `Remove`. In the bottom bar, `Retry all` retries several failures and `Remove failed` dismisses them; with one failure these read `Retry` and `Remove`.
+Notes: empty files, files larger than 5 GB and files whose size can't be determined fail before uploading. `Uploaded, but the host has not confirmed it yet` means the file may already be there; retry checks that upload again. Removing a failed attempt does not delete a file that was published successfully.
+
+## Copy a link to a file in a Bucket
+
+Phone: press and hold the file, or tap its three-dot button, then tap `Copy link`.
+Desktop: hover the file's row and click the three-dot button.
+Notes: the link is temporary. A message confirms the copy and says how many minutes the link will keep working; after that, copy a fresh one. Only files have `Copy link`, not folders.
+
+## What Buckets don't do
+
+Notes: a Bucket holds files only. It has no messages, comments or reactions, never shows an unread badge, and has no notification setting. There is no press-and-hold message menu, and a Bucket is never offered as a place to forward or share something to. The app does not offer a way to leave a Bucket or to delete the Bucket channel itself, so its info screen has no rows for notifications, leaving or deleting; only the files and folders inside can be deleted. In a group's list of channels you haven't joined, a Bucket opens straight away instead of joining. Files can't be edited in place: download, change and upload again. If your node's backend is too old, opening a Bucket shows `Opening Buckets needs a newer version of the Sato backend on your ship.`

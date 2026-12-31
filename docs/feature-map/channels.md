@@ -55,9 +55,9 @@ Desktop: hover the channel in the group's channel list and open its three-dot me
 Notes: all of these open `Channel info`. In a group with a single channel, the menu and the name at the top are the group's, not the channel's; only the `Channels` screen reaches that channel's own info.
 
 ## What the Channel info screen shows
-<!-- src: packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChannelDetailsScreen.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
+<!-- src: packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChannelDetailsScreen.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx, packages/app/ui/components/InfoCards.tsx -->
 
-Notes: from the top: the channel's name and the group it belongs to; an `Invite` button if you're allowed to invite people to the group; `Pin` or `Unpin`; `Forward` and `Copy link` for a channel in a group; `Permissions`, for admins only, reading `Everyone` or `Custom`; `Notifications`, with the current level beside it; `Host`, the node that runs the channel, which you can tap to open its profile; `Scheduled tasks` with a count, when your bot has tasks posting here or could post here; then "Leave channel" and `Delete channel` at the bottom when they apply to you. Admins also get `Edit` at the top right.
+Notes: from the top: the channel's name, and a card for the workspace it is in that opens the workspace's info; `Pin` or `Unpin`; `Forward` and `Copy link`; under `Your settings`, `Notifications`, with the current level beside it, and `Scheduled tasks` with a count, when your bot has tasks posting here or could post here; for admins, a `Channel settings` card marked `Admins only`, with `Permissions` (reading `Everyone` or `Custom`) and `Workspace channels`; `Host`, the node that runs the channel, which you can tap to open its profile; then "Leave channel" and `Delete channel` at the bottom when they apply to you. Admins also get `Edit` at the top right.
 
 ## Rename a channel or change its description
 <!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/ChannelDetailsScreen.tsx, packages/app/ui/components/ManageChannels/EditChannelMetaScreenView.tsx, packages/app/ui/components/Channel/ChannelHeader.tsx, desk/app/notes.hoon, packages/app/ui/components/ChatDetailsScreenView.tsx -->
@@ -95,7 +95,7 @@ Notes: `Delete section` acts at once, with no confirmation. The channels in it a
 
 Phone: on the Workspaces tab, press and hold the group, tap `Sort channels`, then `Sort by arrangement`.
 Desktop: hover the group in the Home sidebar and open its three-dot menu for the same options.
-Notes: the app starts on `Sort by recency`, which lists a group's channels under `Recent Channels` with the most recently active first and ignores sections. `Sort by arrangement` shows the sections and order admins set. It is your own display setting and covers all your groups; every member chooses their own, and an admin can't set it for them. `Sort channels` only appears for groups with more than one channel.
+Notes: the app starts on `Sort by recency`, which lists a group's channels together with the most recently active first and ignores sections. `Sort by arrangement` shows the sections and order admins set. It is your own display setting and covers all your groups; every member chooses their own, and an admin can't set it for them. `Sort channels` only appears for groups with more than one channel.
 
 ## Leave a channel
 <!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/features/top/chatDetails.tsx, packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/GroupChannelsScreenView.tsx -->
@@ -140,12 +140,11 @@ Phone: open the channel's info screen and tap `Forward`. In the `Forward channel
 Notes: what arrives is a card for the channel. Someone who is in the channel can tap it to open the channel. Anyone else is taken to the group's preview, including a group member who left the channel or whose roles keep them out of it. A copied link works the same way once you paste it into a message box.
 
 ## Add a Buckets channel for shared files
-<!-- src: packages/app/ui/components/ManageChannels/CreateChannelSheet.tsx, packages/app/lib/featureFlags.ts, packages/app/ui/components/SettingsScreenView.tsx, packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/SystemNotices.tsx -->
-<!-- flag: buckets -->
+<!-- src: packages/app/ui/components/ManageChannels/CreateChannelSheet.tsx, packages/app/ui/components/SettingsScreenView.tsx, packages/app/ui/utils/channelUtils.tsx, packages/app/ui/components/SystemNotices.tsx -->
 
-Phone: on the Settings tab, open `Experimental features` and switch on `Buckets channels`. Then start a new channel the usual way: `Buckets` now appears under `Channel type`, described as `Shared files for members and agents`.
-Who: group admins, in groups the app can tell are hosted on Tlon. In other groups the sheet says `Buckets are currently available only in workspaces hosted on Tlon.` and leaves the type out. Your node also needs a version that supports Buckets.
-Notes: the switch is off by default and is set per device. A Bucket always lives on the group host's node and uses its storage. It can't be left, and it can't be deleted from its info screen.
+Phone: start a new channel the usual way: `Buckets` appears under `Channel type`, described as `Shared files for members and agents`.
+Who: group admins on a hosted account, in groups the app can tell are hosted on Tlon. In other groups the sheet says `Buckets are currently available only in workspaces hosted on Tlon.` and leaves the type out. Your node also needs a version that supports Buckets.
+Notes: a Bucket always lives on the group host's node and uses its storage. It can't be left, and it can't be deleted from its info screen.
 
 ## See who is in a channel
 <!-- src: packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChannelDetailsScreen.tsx, packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->

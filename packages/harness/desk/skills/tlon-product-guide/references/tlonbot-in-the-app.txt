@@ -12,31 +12,31 @@ Notes: the app normally opens on the Bot tab. Without a hosted bot the tab is no
 ## Why can't I leave the Bot tab right after signing up?
 
 Phone: while your bot asks its first setup questions, the app keeps you in that chat. The Workspaces, Activity and Settings tabs can't be selected and going back does nothing. The lock lifts as soon as the bot accepts your answers, or about 30 seconds after the chat opens, whichever comes first.
-Notes: while locked, the three-dot icon at the top right of the chat has `Log out`. If you close and reopen the app during the lock, it reopens in the same chat.
+Notes: if you close and reopen the app during the lock, it reopens in the same chat.
 
 ## What happens the first time I open the app with a Tlonbot?
 
-Phone: after signup, five short screens open while your bot sets up. Tap `Next` through `Meet your Tlonbot.` and `Yours to keep.`. On `Connect your services.`, tap `Connect` beside a service, then `Continue` (`Continue without connecting` until one is connected). On `Change models.`, keep the included model with its `Use` button, or pick a subscription or `Add an API key`. On `Make space for something.`, tap `Let’s get started` to open your private chat with your bot.
+Phone: after signup, five short screens open while your bot sets up. Tap `Next` through `Meet your Sato` and `Yours to keep`. On `You choose the model`, keep the built-in model with `Use built-in`, or sign in to a subscription or add your own API key. On `Connect your services`, tap `Connect` beside a service, then `Continue` (`Continue without connecting` until one is connected). On `Bring your friends`, tap `Invite friends` or `Skip for now`. Then the setup screen opens your private chat with your bot once setup is ready.
 Desktop: this runs in the phone app only.
 Who: hosted accounts with a Tlonbot.
-Notes: the app doesn't ask you to name the bot or pick an avatar. With a nickname, the bot takes your name, as "<your nickname>'s Tlonbot 🌱". If you tap `Let’s get started` before setup is done, the screen says `Getting your Tlonbot ready…` and the chat opens when it's ready. After about two minutes the chat opens as soon as you tap, and setup finishes in the background.
+Notes: the app doesn't ask you to name the bot or pick an avatar. With a nickname, the bot takes your name, as "<your nickname>'s Sato 🌱". If setup isn't done when you reach the end, the screen says `Getting your Sato ready…` and the chat opens when it's ready. After about two minutes the chat opens as soon as you tap, and setup finishes in the background.
 
 ## Set up my bot step by step (name, avatar, model)
 
 Phone: tap `Configure now`. Type a name (50 characters at most) and tap `Next`. Tap `Upload photo` for an avatar, or `Skip`. Then pick what powers the bot: the included model, or a provider marked `Requires API key`. For a key provider, paste the key, tap `Next`, choose a model and tap `Save`.
 Desktop: this runs in the phone app only.
-Who: only after tapping `Begin Setup` on the `Ready for Tlonbot?` prompt, or when the first-run setup can't start at all.
+Who: only after tapping `Begin Setup` on the `Ready for Sato?` prompt, or when the first-run setup can't start at all.
 Notes: the included model needs no key and skips the model step. In the signup fallback the screens start with `Let's get started`, and the list can also offer `ChatGPT subscription`. To connect a Claude or Grok subscription, use bot settings later.
 
-## What is the "Ready for Tlonbot?" prompt?
+## What is the "Ready for Sato?" prompt?
 
-Phone: a sheet titled `Ready for Tlonbot?` slides up when you open the app. Tap `Begin Setup` to name your bot, give it an avatar and choose a model. Then a `Setting up your Tlonbot...` screen shows while the bot is prepared. It says you can leave the app and you'll get a notification when the bot is ready. Tap `Not now` to skip.
+Phone: a sheet titled `Ready for Sato?` slides up when you open the app. Tap `Begin Setup` to name your bot, give it an avatar and choose a model. Then a `Setting up your Sato` screen shows while the bot is prepared. It says you can leave the app and you'll get a notification when the bot is ready. Tap `Not now` to skip.
 Who: hosted accounts that Tlon has marked as ready for a bot and that don't have one yet. Phone app only.
 Notes: after `Not now` the prompt stays away until the app is restarted. The waiting screen has `Log out` at the top left.
 
 ## Open my bot's settings
 
-Phone: open the Settings tab (the gear). Your bot's rows come right after `Your profile`: the bot's own name (under `Bot profile`), then `Models`, `Connections`, `Permissions`, `Scheduled tasks` (when your node can show them) and `Advanced`. Or open the Bot tab, tap the bot's name at the top, and tap `Bot settings` on its profile.
+Phone: open the Settings tab (the gear). Your bot's rows come right after `Your profile`: the bot's own name (under `Bot profile`), then `Models`, `Connections`, `Secure Vault`, `Permissions`, `Scheduled tasks` (when your node can show them) and `Advanced`. Or open the Bot tab, tap the bot's name at the top, and tap `Bot settings` on its profile.
 Desktop: click the gear icon in the left rail, then `Bot Settings`. That opens Tlon's bot settings page (tlon.network/tlonbot) in a new browser tab. Desktop Settings also lists `Scheduled tasks` and `Prompt files`, and your bot's profile has a `Prompt files` link; the other bot settings screens in this file are in the phone app only.
 Who: hosted accounts with a Tlonbot.
 Notes: on a self-hosted node there are no bot rows in Settings.
@@ -46,11 +46,11 @@ Notes: on a self-hosted node there are no bot rows in Settings.
 Phone: the Settings tab has no online badge for your bot. Its card shows the bot's name with `Bot profile` under it. To see whether it is running, open the Bot tab, tap the bot's name, and look for the `Bot` badge beside it: `Bot · Offline` means the bot has reported that it is not running.
 Desktop: open your DM with the bot and click its name at the top. Its profile shows the same badge.
 Who: hosted accounts with a Tlonbot.
-Notes: while the bot is starting, the `Default model`, `Fallback models` and `Zero data retention` rows stay greyed out until your settings have loaded. Once they have, the bot's card shows `Tlonbot is starting. Settings may take a moment to become editable.` for as long as the bot is still starting.
+Notes: while the bot is starting, the `Default model`, `Fallback models` and `Zero data retention` rows stay greyed out until your settings have loaded. Once they have, the bot's card shows `Sato is starting. Settings may take a moment to become editable.` for as long as the bot is still starting.
 
 ## Save changes to bot settings
 
-Phone: changes to the bot's name, models, browser service, permissions and channel rules are not saved as you make them. Each changed row gets a `Pending` badge, and a bar appears at the bottom with `Discard` and a button such as "Apply 2 Changes". Tap it, then `Apply & restart` on the `Restart gateway?` prompt.
+Phone: changes to the bot's name, models, permissions and channel rules are not saved as you make them. Each changed row gets a `Pending` badge, and a bar appears at the bottom with `Discard` and a button such as "Apply 2 Changes". Tap it, then `Apply & restart` on the `Restart gateway?` prompt.
 Desktop: not in the desktop app.
 Who: hosted accounts with a Tlonbot.
 Notes: the prompt says the bot restarts and will be offline for about 20 seconds. The bar shows on the Settings tab, the `Bot settings` screen, and the `Models`, `Permissions` and `Identity` screens, so go back to one of those to apply. API keys, subscriptions and connected services save straight away. A failure shows in red above the buttons.
@@ -64,7 +64,7 @@ Notes: the name must be shorter than 64 characters. This screen has the name and
 
 ## Change the AI model my bot uses
 
-Phone: on the Settings tab, tap your bot's `Models` row, then `Default model`. The picker has one section per provider. Search or scroll, tap a model, and the picker closes; then apply. Tlon's own models sit under `Included with Tlon`.
+Phone: on the Settings tab, tap your bot's `Models` row, then `Default model`. The picker has one section per provider. Search or scroll, tap a model, and the picker closes; then apply. Tlon's own models sit under `Included with Sato`.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
 Notes: the picker only lists the included Tlon models, plus any provider with a saved API key or a connected subscription. A long provider list shows its first five models, with a "See all" row below them; once opened it shows up to 50, so use `Search models` to find the rest. Some models show a price, and some carry a `Recommended` tag.
@@ -83,13 +83,6 @@ Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot 
 Who: hosted accounts with a Tlonbot. The switch only shows while the default model is the included Basic model with a model chosen.
 Notes: it is on by default, but the owner may run without it. The app describes it as `Zero data retention avoids model providers that retain data. It may use your included credits faster.` Requests still reach a model provider, just one that keeps nothing. Picking Basic again turns it back on unless Basic was already saved with it off. With OpenRouter, the Models screen shows a `Zero data retention` row reading On or Off; tapping it opens the picker, where the same switch sits at the top of the OpenRouter section and narrows the list to models tagged `ZDR`; switch it off to see the rest. It doesn't cover subscriptions, other providers' keys or a per-channel model.
 
-## Choose the browser my bot uses
-
-Phone: on the Settings tab, below your bot's rows, a `Browser service` section lists `Steel` and `Kernel`. Tap one; it gets a `Pending` badge. Then apply the change from the bar at the bottom, as with other bot settings.
-Desktop: not in the desktop app.
-Who: hosted accounts with a Tlonbot. The two rows are greyed out unless the bot runs on OpenClaw.
-Notes: the section's footer reads `Applying a change restarts your bot and stops its current browser task.`
-
 ## Add an API key for a model provider
 
 Phone: on the Settings tab, tap your bot's `Models` row, then `API keys`, then the provider: `Anthropic`, `OpenAI`, `OpenRouter` or `xAI (Grok)`. Paste the key into `API key` and tap `Save` at the top right.
@@ -102,11 +95,11 @@ Notes: the key saves straight away, and that provider then appears when you choo
 Phone: on the Settings tab, tap your bot's `Models` row, then `API keys`, then the provider. To replace the key, type the new one where it says `Enter replacement key` and tap `Save` at the top right. To remove it, tap `Remove key`, then `Remove`.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: the confirmation says `Tlonbot will stop using custom models from this provider.` Both changes are saved straight away, with no apply step. The full key is never shown again, only its last four characters.
+Notes: the confirmation says `Sato will stop using custom models from this provider.` Both changes are saved straight away, with no apply step. The full key is never shown again, only its last four characters.
 
 ## Connect my ChatGPT subscription
 
-Phone: on the Settings tab, tap your bot's `Models` row, then `Provider subscriptions`, then `ChatGPT`, then the connect button. A `One-time code` appears; tap it to copy. Tap the button that opens OpenAI's sign-in page, sign in and enter the code. Back in the app you'll see `Connected. Loading your models…`, and then the list of models opens. Pick one and apply. Opening `ChatGPT` again later shows a `Connected` panel with a `Choose model` button.
+Phone: on the Settings tab, tap your bot's `Models` row, then `Provider subscriptions`, then `ChatGPT`, then the connect button. A `One-time code` appears; tap it to copy. Tap the button that opens OpenAI's sign-in page, sign in and enter the code. Back in the app you'll see `Connected. Loading your models…`, and then the list of models opens. Pick one and apply. Opening `ChatGPT` again later shows its `Connected` status and a `Disconnect` row.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot. The rows are greyed out until your bot's settings have loaded.
 Notes: if the code runs out you'll see `This connection attempt expired.` and `Try again`. A row reading `Unavailable` means the app couldn't check the subscription; open it and tap `Try again`.
@@ -116,14 +109,14 @@ Notes: if the code runs out you'll see `This connection attempt expired.` and `T
 Phone: on the Settings tab, tap your bot's `Models` row, then `Provider subscriptions`, then `Claude` or `Grok`, then the connect button. Grok works like ChatGPT: copy the `One-time code` and enter it on the sign-in page. Claude is different: on a computer with Claude Code installed, run `claude setup-token`, paste the result into `Paste setup token` and tap `Connect`.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: once it connects, the list of models opens so you can pick one. Opening the subscription again later shows `Choose model`.
+Notes: once it connects, the list of models opens so you can pick one. Opening the subscription again later shows its `Connected` status.
 
 ## Disconnect a subscription
 
-Phone: on the Settings tab, tap your bot's `Models` row, then `Provider subscriptions`, then the one marked `Active`. Tap `Disconnect subscription`, then `Disconnect`.
+Phone: on the Settings tab, tap your bot's `Models` row, then `Provider subscriptions`, then the one marked `Active`. Tap `Disconnect`, then `Disconnect` in the dialog.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: the confirmation says `Tlonbot will no longer be able to use models from this subscription.` The same screen has a `Choose model` button.
+Notes: the confirmation says `Sato will no longer be able to use models from this subscription.`
 
 ## Can I use an API key and a subscription for the same provider?
 
@@ -151,11 +144,11 @@ Notes: you'll see `Connection disconnected.` and the service moves back under `A
 Phone: on the Settings tab, tap `Permissions`, then `DM allowlist`. Tap the plus at the top right, then pick a contact or type any username. To take someone off, tap `Remove` beside their name. Go back to `Permissions` and apply.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: the app says `Users on the allowlist can DM Tlonbot directly.` Someone already on the list can't be picked a second time.
+Notes: the app says `Users on the allowlist can DM Sato directly.` Someone already on the list can't be picked a second time.
 
-## Turn auto-accept DM invites or auto-discover channels on or off
+## Turn auto-discover channels on or off
 
-Phone: on the Settings tab, tap `Permissions`. Under `Who can message Tlonbot` are two switches. `Auto-accept DM invites` is described as `From users on the allowlist`. `Auto-discover workspace channels` is described as `Index new channels you join`. Flip one, then apply.
+Phone: on the Settings tab, tap `Permissions`. Under `Who can message Sato` is the switch `Auto-discover workspace channels`, described as `Index new channels you join`. Flip it, then apply.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
 
@@ -164,14 +157,14 @@ Who: hosted accounts with a Tlonbot.
 Phone: on the Settings tab, tap `Permissions`, then `Default authorized`. Tap the plus at the top right and pick a contact or type a username. Go back to `Permissions` and apply.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: the app says `These users can always interact with Tlonbot, regardless of per-channel rules.` When you switch the bot on in a new channel, that channel's allowed list starts as a copy of this one.
+Notes: the app says `These users can always interact with Sato, regardless of per-channel rules.` When you switch the bot on in a new channel, that channel's allowed list starts as a copy of this one.
 
 ## Choose who can invite my bot to groups
 
 Phone: on the Settings tab, tap `Permissions`, then `Can invite to workspaces`. Tap the plus at the top right and pick a contact or type a username. Tap `Remove` beside that person to take them off. Go back to `Permissions` and apply.
 Desktop: not in the desktop app. `Settings` → `Bot Settings` opens Tlon's bot settings web page instead.
 Who: hosted accounts with a Tlonbot.
-Notes: the app says `These users can invite Tlonbot to workspaces.`
+Notes: the app says `These users can invite Sato to workspaces.`
 
 ## Choose which channels my bot responds in
 
@@ -182,7 +175,7 @@ Notes: a group the bot is not in has a `Join workspace` row; tap it, then `Join`
 
 ## Turn my bot on or off in one channel
 
-Phone: on `Channel rules`, tap the channel and flip `Enable Tlonbot here`. Under `Access mode` pick `Open` (`Anyone in the channel can chat`) or `Allowlist only` (`Authorized users only`). For an allowlist, tap `Add user…`, type a username such as ~sampel-palnet in the `Filter by nickname or @p` box, and tap that person when they appear; tap `Remove` beside a name to take it off. Go back, then apply from `Permissions`.
+Phone: on `Channel rules`, tap the channel and flip `Enable Sato here`. Under `Access mode` pick `Open` (`Anyone in the channel can chat`) or `Allowlist only` (`Authorized users only`). For an allowlist, tap `Add user…`, type a username such as ~sampel-palnet in the `Filter by nickname or @p` box, and tap that person when they appear; tap `Remove` beside a name to take it off. Go back, then apply from `Permissions`.
 Desktop: not in the desktop app.
 Who: hosted accounts with a Tlonbot.
 Notes: a newly enabled channel starts as `Allowlist only`, holding a copy of the people you always allow. `Reset to defaults` puts it back to that. The switch stays off until the bot has joined the group.
@@ -199,7 +192,7 @@ Notes: in the channel list the row then shows the provider beside its access mod
 Phone: on `Channel rules`, find the group and tap `Join workspace` beside its name, then `Join` to confirm. The button reads `Joining…` while it works. Once the bot is in, tap a channel and enable it.
 Desktop: not in the desktop app.
 Who: hosted accounts with a Tlonbot.
-Notes: the confirmation says `This adds your Tlonbot to the workspace. After it joins, you can choose which channels it can respond in.` Until then a channel in that group reads `Join this workspace to enable Tlonbot in this channel.` If joining fails you'll see a message such as `Failed to join this workspace.`
+Notes: the confirmation says `This adds Sato to the workspace. After it joins, you can choose which channels it can respond in.` Until then a channel in that group reads `Join this workspace to enable Sato in this channel.` If joining fails you'll see a message such as `Failed to join this workspace.`
 
 ## Turn my bot off in every channel at once
 
@@ -210,7 +203,7 @@ Notes: `Undo` puts the channels back if you tap it before leaving the screen. Th
 
 ## Why does a channel say Paused?
 
-Phone: the bot has left that group. On `Channel rules` the group shows `Tlonbot is no longer in this workspace` and its channels read `Paused`. Tap `Join workspace` to bring the bot back and resume the rules, or `Clear rules` to remove them, then apply.
+Phone: the bot has left that group. On `Channel rules` the group shows `Sato is no longer in this workspace` and its channels read `Paused`. Tap `Join workspace` to bring the bot back and resume the rules, or `Clear rules` to remove them, then apply.
 Desktop: not in the desktop app.
 Who: hosted accounts with a Tlonbot.
 Notes: after `Clear rules` the button becomes `Undo` until you apply.
@@ -236,6 +229,12 @@ Desktop: the same.
 Who: hosted accounts with a Tlonbot.
 Notes: the footer under the row says a test only reads: it changes nothing and leaves the schedule as it is. Save unsaved edits first; the row is greyed out until you do. It is also greyed out when credits are low, and for a task that runs in your bot's main session, which can't be tested on its own.
 
+## Open my bot's Secure Vault
+
+Phone: on the Settings tab, tap your bot's `Secure Vault` row, under `Connections`. It lists your `Saved logins`. Tap a login to see its details, then tap `Remove login` and confirm `Remove login` to delete it.
+Who: hosted accounts with a Tlonbot.
+Notes: the screen says `Sato will use your vault logins when using the shared browser. Your approval is required each time it uses one.` With none saved it says `No saved logins`. A detail with nothing stored reads `Not stored`.
+
 ## Fill in a sign-in form for my bot's browser
 
 Phone: when the bot's browser reaches a sign-in or details form, it sends a card in your DM with it. Tap the card's button to open `Secure browser form`, which slides up over the chat. Fill in the fields and tap `Continue`. The form then closes and returns you to the chat, and the bot checks the page from there. If you finish in the live browser instead, tap `Return to conversation`.
@@ -250,9 +249,9 @@ Notes: `Approval allows this sign-in only.` Your password stays hidden. If the s
 
 ## Approve a purchase my bot prepares in Link
 
-Phone: when your bot has a purchase ready, its card in your DM opens `Tlon wallet`. Under `Review payment request` you see the merchant, amount and description, with a preview of the live checkout. Compare them with the checkout, choose a payment method, tick the box, then tap `Request approval from Link`. Tap `Continue with Link` to finish in the window that opens. To connect your Link account first, tap `Continue with Link` and sign in there. `Check status` reloads the request, and `Cancel request` ends it while it is open.
+Phone: when your bot has a purchase ready, its card in your DM has a `View details` button and a `Review payment` button (or `Connect Link`, to connect your Link account first). `Review payment` opens the payment details, with the merchant, amount, items and a preview of the live checkout. Compare them with the checkout. If the payment method is one saved on this site, tap `Authorize payment`; otherwise pick a payment method and tap `Prepare Link approval`. `Cancel request` ends it while it is open.
 Who: only from a DM with your own bot.
-Notes: connecting does not approve any purchase. Once approved, the screen says `Payment approved. Your bot can fill this checkout. No purchase has been submitted.`
+Notes: connecting does not approve any purchase. Once approved, the screen says `Payment approved`, and your bot then fills the checkout. Nothing is submitted until you approve.
 
 ## Ask Tlon for more credits when my bot pauses scheduled tasks
 
@@ -308,9 +307,9 @@ Notes: the badge shows for Tlon-hosted bots and for any account that declares it
 
 ## What's on my bot's profile?
 
-Phone: in the Bot tab, tap the bot's name at the top. The profile shows its avatar, its name with a `Bot` badge, and its username (tap to copy). Below are `Message`, `Add Contact` or `Remove Contact`, and `Block` (not on your own bot), then a `Bot settings` row, its `Status` and `About` text if it has any, and `Node` and `Sponsor` tiles showing whether it can be reached.
+Phone: in the Bot tab, tap the bot's name at the top. The profile shows its avatar, its name with a `Bot` badge, and its username (tap to copy). Below are `Message` and `Add` (it reads `Added` once the bot is a contact), with `Block` in the three-dot menu (not on your own bot), then a `Bot settings` card, its `Status` and `About` text if it has any, and `Node` and `Sponsor` tiles showing whether it can be reached.
 Desktop: open your DM with the bot and click its name at the top. `Bot settings` on the profile opens Tlon's bot settings web page.
-Who: the `Bot settings` and `Scheduled tasks` rows only show on your own bot's profile. On your own bot, `Scheduled tasks` sits under `Bot settings` with a count, and a `Prompt files` row appears below them when the app can read the bot's files.
+Who: the `Bot settings` card only shows on your own bot's profile. On your own bot, `Scheduled tasks` sits in that card with a count. On the phone, prompt files are under `Advanced` in the bot settings instead; on desktop, a `Prompt files` row appears below the card when the app can read the bot's files.
 
 ## Change my bot's instructions, personality or tools
 
@@ -321,7 +320,7 @@ Notes: your additions sit under Tlon's default text and show `Customized`. `Rese
 
 ## Tell my Tlonbot how to behave in one workspace
 
-Phone: open the workspace's `Workspace info & settings` and tap `Tlonbot instructions`. Type in the `Instructions` box, tap `Preview` to see it rendered, then tap `Save changes`.
+Phone: open the workspace's `Workspace info & settings` and tap `Sato instructions`. Type in the `Instructions` box, tap `Preview` to see it rendered, then tap `Save changes`.
 Desktop: the same row is on the workspace's `Workspace info & settings` screen, which you open from its three-dot menu.
 Who: only the workspace's host. The row is missing when your node is too old for it.
 Notes: the bot reads these on every reply in the workspace's channels, and the row shows `On` once there are instructions. The sheet says "Anyone in this group can read these." These are not the bot's own instructions, which are in its prompt files.

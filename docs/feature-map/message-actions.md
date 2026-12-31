@@ -216,6 +216,6 @@ Desktop: the line reads "Send failed, click to retry".
 Notes: to discard it instead, open the message's menu and pick `Delete message`.
 
 ## Bookmark, star or save a message for later
-<!-- absent: bookmark, saved messages, starred -->
+<!-- absent: message bookmark, saved messages, starred -->
 
-Notes: Tlon Messenger has no bookmarks or saved-messages list. The closest things are copying a link to the message and pasting it somewhere you keep notes, forwarding it to a chat of your own, or, for group admins, pinning it to the top of its channel.
+Notes: Sato has no bookmarks or saved-messages list. The closest things are copying a link to the message and pasting it somewhere you keep notes, forwarding it to a chat of your own, or, for group admins, pinning it to the top of its channel.

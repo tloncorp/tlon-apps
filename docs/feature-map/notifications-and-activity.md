@@ -104,9 +104,9 @@ Desktop: hover the message and use its three-dot menu.
 Notes: the option only appears on replies and on messages that already have replies, and only while the app is connected.
 
 ## Turn on push notifications on my phone
-<!-- src: apps/tlon-mobile/src/screens/Onboarding/AllowNotificationsScreen.tsx, apps/tlon-mobile/src/hooks/useNotificationListener.ts, packages/app/lib/notifications.ts, packages/app/ui/components/SystemNotices.tsx, packages/app/features/top/ChatListScreen.tsx, packages/app/ui/components/NotificationLevelSelector.tsx -->
+<!-- src: apps/tlon-mobile/src/screens/Onboarding/SetNotificationsScreen.tsx, apps/tlon-mobile/src/hooks/useNotificationListener.ts, packages/app/lib/notifications.ts, packages/app/ui/components/SystemNotices.tsx, packages/app/features/top/ChatListScreen.tsx, packages/app/ui/components/NotificationLevelSelector.tsx -->
 
-Phone: during setup the app shows a `Notifications` screen. Tap `Next`, then allow notifications on the phone's own prompt. If you haven't answered that prompt yet, the app asks again when it opens. Once you've refused and the phone will no longer ask, a card titled `Stay in the loop` appears at the bottom of the Workspaces tab. Tap `Settings` on it to open the phone's settings for the app and switch notifications on there.
+Phone: during setup the app shows a `Notifications` screen. Tap `Enable notifications` (or `Next` if you leave them off), then allow notifications on the phone's own prompt. If you haven't answered that prompt yet, the app asks again when it opens. Once you've refused and the phone will no longer ask, a card titled `Stay in the loop` appears at the bottom of the Workspaces tab. Tap `Settings` on it to open the phone's settings for the app and switch notifications on there.
 Notes: `Not now` hides the card. It comes back a few times, about half an hour apart, then stops; you can still open the phone's settings yourself. The app has no on/off switch for push. To stop it from inside the app, set the app-wide level to `Nothing`.
 
 ## What a push notification shows and where tapping it goes

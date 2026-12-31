@@ -125,9 +125,9 @@ Who: people with edit access to the notebook.
 Notes: files ending in .md, .markdown or .txt are imported; each becomes a note named after the file. Others are skipped, and if none qualify you see `No markdown or text files found.` Notes land in the folder you have open. A name already taken in that folder gets a number added.
 
 ## Link to a note from a chat
-<!-- src: packages/app/ui/components/NotesChannel/NotesTreeRows.tsx, packages/app/ui/components/ContentReference/ContentReference.tsx -->
+<!-- src: packages/app/ui/components/NotesChannel/NotesTreeRows.tsx, packages/app/ui/components/ContentReference/ContentReference.tsx, packages/app/ui/components/NotesChannel/NotesActions.tsx -->
 
-Phone: press and hold the note in the notebook's list and tap `Copy Tlon reference`. Paste it into a message, and it shows as a card with the note's title, author and opening lines.
+Phone: press and hold the note in the notebook's list and tap `Copy Sato reference`. Paste it into a message, and it shows as a card with the note's title, author and opening lines.
 Desktop: hover the note and open its three-dot menu, or right-click it.
 Notes: anyone who can open the notebook can copy a reference. Tapping the card opens the note for people who are in that notebook. For a link anyone can open in a browser, publish the note instead.
 

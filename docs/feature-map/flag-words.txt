@@ -10,4 +10,3 @@
 # Matching is by whole word and exact case. Remove a line when its flag is
 # removed from the code.
 
-buckets: Bucket, Buckets

@@ -91,24 +91,24 @@ Desktop: hover the group in the sidebar and open its three-dot menu, or right-cl
 Notes: in a group with several channels, the name at the top of an open channel leads to that channel's info instead. Go back to the group's channel list and tap the group's name there.
 
 ## What's on the Workspace info & settings screen
-<!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
+<!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx, packages/app/ui/components/InfoCards.tsx -->
 <!-- covers: route:GroupSettings -->
 
-Phone: every member sees, from the top: the group's icon and name with a line like "Secret workspace with 4 members"; a row of buttons (`Invite` if you're allowed to invite, `Mark read` when something is unread, `Pin` or `Unpin`, `Forward`, `Copy ID`); the `Description` if one is set; `Notifications`; `Scheduled tasks` with a count, when your bot has tasks posting to the group or could post there; the first five members under a heading with the member count; and "Leave workspace" at the bottom.
-Who: admins also get `Edit` at the top right, the rows `Privacy`, `Roles` and `Channels`, and `Manage members` under the member list. The group's host gets "Delete workspace" in place of "Leave workspace", and a `Tlonbot instructions` row showing `On` or `Off`.
-Notes: `Privacy`, `Roles` and `Channels` each show their current value or count and open their own screen. `Forward` sends the group into a chat, and `Copy ID` copies its ID. An admin of a group with no description sees `Add a description`, which opens the edit screen.
+Phone: every member sees, from the top: the group's icon and name with a line like "4 members"; a row of buttons (`Invite` if you're allowed to invite, `Mark read` when something is unread, `Pin` or `Unpin`, `Forward`); the `Description` if one is set; a `Your settings` card with `Notifications` and `Scheduled tasks` with a count, when your bot has tasks posting to the group or could post there; the first five members under a heading with the member count; a `Privacy` box; and "Leave workspace" at the bottom. The three-dot icon at the top right has `Copy ID`.
+Who: admins also get `Edit` at the top right, and a `Workspace settings` card marked `Admins only` with `Roles`, `Channels` and `Sato instructions`. Everyone sees the `Privacy` box, but only admins can tap it. The group's host gets "Delete workspace" in place of "Leave workspace".
+Notes: `Roles` and `Channels` show a count and open their own screen. `Forward` sends the group into a chat. An admin of a group with no description sees `Add a description`, which opens the edit screen. Managing members is under `See all` on the member list.
 
 ## Find out why a group's settings are greyed out
 <!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/ui/components/ConnectionStatus.tsx, packages/app/ui/components/MetaEditorScreenView.tsx, packages/app/features/top/useShipConnectionStatus.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
 Phone: open `Workspace info & settings`. While the group's host can't be reached, admins see a note under the settings reading `The workspace’s host is offline, so these settings can’t be changed right now.`, or `Checking the connection to the workspace’s host…` while the app is still checking.
-Who: only admins see `Edit`, `Privacy`, `Roles` and `Channels` at all.
-Notes: those controls only work while the host's node can be reached. Until then they are greyed out, `Save` on the edit screen is disabled, admins of a private or secret group lose the `Invite` button on this screen, and `Manage members` shows as `See all`. If you host the group yourself it always counts as connected. If the note stays, the host's node is offline or unreachable, so try again later.
+Who: only admins see `Edit`, `Roles` and `Channels` at all. Everyone sees the `Privacy` box, but only admins can tap it.
+Notes: those controls only work while the host's node can be reached. Until then they are greyed out, `Save` on the edit screen is disabled, admins of a private or secret group lose the `Invite` button on this screen. If you host the group yourself it always counts as connected. If the note stays, the host's node is offline or unreachable, so try again later.
 
 ## Share a group in a chat, or copy its ID
 <!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/ui/components/ForwardGroupSheet.tsx, packages/app/ui/components/useForwardToChannelSheet.tsx, packages/app/ui/components/Channel/index.tsx, packages/app/features/top/CreateChatSheet.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: open `Workspace info & settings`. To post the group into a chat, tap `Forward`, pick the chat on the `Forward workspace` sheet, then tap the button at the bottom, which reads "Forward to" and the chat's name. To copy the group's ID instead, tap `Copy ID`; you'll see `Copied!`.
+Phone: open `Workspace info & settings`. To post the group into a chat, tap `Forward`, pick the chat on the `Forward workspace` sheet, then tap the button at the bottom, which reads "Forward to" and the chat's name. To copy the group's ID instead, open the three-dot icon at the top right and tap `Copy ID`; you'll see `Copied!`.
 Notes: people in that chat can tap the reference to open the group's preview. The ID is what `Join a workspace with a code (reference)` asks for. Neither one gets around privacy: a private group still needs an admin to accept, and a secret group still needs an invite.
 
 ## Rename a group, or change its icon or description
@@ -140,20 +140,20 @@ Notes: the app's own wording on the `Workspace privacy` screen, and what follows
 <!-- src: packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/groups/GroupMembersScreen.tsx, packages/app/ui/components/GroupMembersScreenView.tsx, packages/app/ui/components/GroupMemberProfileSheet.tsx, packages/app/ui/components/ProfileSheet.tsx, packages/app/ui/components/ProfileBlock.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 <!-- covers: route:GroupMembers -->
 
-Phone: open `Workspace info & settings`. The member block lists the first five people. Tap `See all` (admins see `Manage members`) to open `Members`, and type in `Search by name or ID` to find someone. Tap a person to open their card; tap the top of the card for their full profile.
+Phone: open `Workspace info & settings`. The member block lists the first five people. Tap `See all` to open `Members`, and type in `Search by name or ID` to find someone. Tap a person to open their card; tap the top of the card for their full profile.
 Notes: people are grouped under each role's name, then `Invited` for invites not yet accepted, then `Members` for everyone without a role. Admins also see `Join Requests` and `Banned Users`. The `See all` row only appears when the group has more than five members or you're allowed to invite; in a smaller group everyone is already listed. In a large group the `Members` list loads a page at a time: tap `Load more members` at the bottom, and search only finds the members loaded so far. Another person's card always has `Block`, or `Unblock` if you've blocked them.
 
 ## Give a member a role, or make them an admin
 <!-- src: packages/app/ui/components/ProfileSheet.tsx, packages/app/ui/components/GroupMemberProfileSheet.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/groups/RoleFormScreen.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: open `Workspace info & settings`, tap `Manage members`, tap the person, then `Assign role`. Tap a role to give it to them. Roles they already hold have a checkmark; tap one of those to take it away.
+Phone: open `Workspace info & settings`, tap `See all`, tap the person, then `Assign role`. Tap a role to give it to them. Roles they already hold have a checkmark; tap one of those to take it away.
 Who: admins.
 Notes: to make someone an admin, give them the `Admin` role the same way. The group's host can't have their admin role removed. People who have only been invited can't be given a role until they join. To change a role's whole member list at once, use the `Roles` screen instead.
 
 ## Remove someone from a group
 <!-- src: packages/app/ui/components/ProfileSheet.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: open `Workspace info & settings`, tap `Manage members`, tap the person, then `Kick User`. Confirm with `Kick User`, or tap `Cancel`.
+Phone: open `Workspace info & settings`, tap `See all`, tap the person, then `Kick User`. Confirm with `Kick User`, or tap `Cancel`.
 Desktop: the confirmation is a plain browser dialog.
 Who: admins. You can't kick yourself.
 Notes: the confirmation says `This user will be removed from the workspace.` and warns that kicking them cancels every invitation they've sent. Kicking only removes them. To keep someone out, use `Ban User` instead.
@@ -161,21 +161,21 @@ Notes: the confirmation says `This user will be removed from the workspace.` and
 ## Ban or unban someone
 <!-- src: packages/app/ui/components/ProfileSheet.tsx, packages/app/ui/components/GroupMembersScreenView.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/shared/src/store/groupActions.ts, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: to ban, open `Workspace info & settings`, tap `Manage members`, tap the person, then `Ban User`. To unban, find them under `Banned Users` on the same screen, tap them, then `Unban User`.
+Phone: to ban, open `Workspace info & settings`, tap `See all`, tap the person, then `Ban User`. To unban, find them under `Banned Users` on the same screen, tap them, then `Unban User`.
 Who: admins. The group's host, other admins and you yourself can't be banned.
 Notes: there is no confirmation; the ban happens on the tap. Banning removes the person from the group and lists them under `Banned Users`. Unbanning only lifts the ban. It doesn't put them back in the group. To bring them back, invite them again with the `Invite` button on `Workspace info & settings`.
 
 ## Approve or reject a request to join
 <!-- src: packages/app/ui/components/SystemNotices.tsx, packages/app/ui/components/GroupMembersScreenView.tsx, packages/app/ui/components/GroupJoinRequestSheet.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/shared/src/store/groupActions.ts, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: when someone asks to join, a `New join requests` notice shows in the group; tap `Review`. Or open `Workspace info & settings` and tap `Manage members`. Under `Join Requests`, tap the person, then `Accept request` or `Reject request`.
+Phone: when someone asks to join, a `New join requests` notice shows in the group; tap `Review`. Or open `Workspace info & settings` and tap `See all`. Under `Join Requests`, tap the person, then `Accept request` or `Reject request`.
 Who: admins. Only private groups get requests.
 Notes: the `Join request` sheet also has a row that opens the person's profile, so you can check who they are first. Dismissing the notice doesn't answer anything; requests stay under `Join Requests` until you accept or reject them.
 
 ## Cancel an invite that hasn't been accepted
 <!-- src: packages/app/ui/components/ProfileSheet.tsx, packages/app/ui/components/GroupMembersScreenView.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Phone: open `Workspace info & settings`, tap `Manage members`, find the person under `Invited`, tap them, then `Revoke Invite`.
+Phone: open `Workspace info & settings`, tap `See all`, find the person under `Invited`, tap them, then `Revoke Invite`.
 Who: admins.
 Notes: there is no confirmation. `Invited` lists people who were invited by name and haven't joined yet. Revoking takes them off that list.
 
@@ -213,7 +213,7 @@ Notes: there is no confirmation. `Delete role` is greyed out while any member st
 ## Understand the Admin role
 <!-- src: packages/app/features/groups/RoleFormScreen.tsx, packages/app/features/groups/GroupRolesScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/ui/components/ProfileSheet.tsx, packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/components/ChatDetailsScreenView.tsx -->
 
-Notes: `Admin` is the built-in role on the `Workspace roles` screen. It can't be renamed or deleted. In the app, admins are the people who see `Edit`, `Privacy`, `Roles` and `Channels` on the group's info screen. They can assign roles, kick and ban members, answer join requests, revoke invites, and invite people to a private or secret group. An admin who isn't the group's host still can't delete the group; only the host sees `Delete workspace`. The host's own admin role can't be taken away.
+Notes: `Admin` is the built-in role on the `Workspace roles` screen. It can't be renamed or deleted. In the app, admins are the people who see `Edit`, `Roles` and `Channels` on the group's info screen, and the only ones who can tap `Privacy` there. They can assign roles, kick and ban members, answer join requests, revoke invites, and invite people to a private or secret group. An admin who isn't the group's host still can't delete the group; only the host sees `Delete workspace`. The host's own admin role can't be taken away.
 
 ## Invite people who already use Tlon Messenger to a group
 <!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/features/top/ChatDetailsScreen.tsx, packages/app/features/top/chatDetails.tsx, packages/app/features/InviteUsersScreen.tsx, packages/app/ui/components/InviteUsersSheet.tsx, packages/app/ui/components/InviteUsersWidget.tsx, packages/app/hooks/useInviteUsers.ts, packages/app/navigation/desktop/HomeSidebar.tsx -->
@@ -222,7 +222,7 @@ Notes: `Admin` is the built-in role on the `Workspace roles` screen. It can't be
 Phone: on the Workspaces tab, press and hold the group and tap `Invite people`. On the `Invite People` screen, tap the people you want, or type in `Filter by nickname, @p` to find someone. The button at the bottom changes from `Select people to invite` to "Invite 2 and continue", with your own count; tap it.
 Desktop: hover the group in the sidebar, open its three-dot menu and pick `Invite people`. The picker opens as a panel over the page, not a full screen.
 Who: any member of a public group. In a private or secret group, only admins.
-Notes: `Invite` and `Invite People` on `Workspace info & settings` open the same picker. A contact marked `App version mismatch` can't be picked.
+Notes: `Invite` on `Workspace info & settings` opens the same picker. A contact marked `App version mismatch` can't be picked.
 
 ## Share a link that invites people to a group
 <!-- src: packages/app/ui/components/InviteFriendsToTlonButton.tsx, packages/app/features/InviteUsersScreen.tsx, packages/app/ui/components/InviteUsersWidget.tsx, packages/app/ui/components/ChatOptionsSheet.tsx -->

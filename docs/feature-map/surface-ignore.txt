@@ -24,3 +24,5 @@ route:AppSettings     # link path only; no screen is registered for it
 route:Empty           # declared in the types, never shown
 route:Root            # wrapper navigator, not a screen
 route:VerifierStub    # declared in the types, never shown
+route:ProjectPanel    # group side panel at ios-production-815; no entry written yet, see the update PR's report
+route:WorkspaceActivity # group activity screen at ios-production-815; no entry written yet, see the update PR's report

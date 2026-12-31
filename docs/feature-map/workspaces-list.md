@@ -48,10 +48,17 @@ Phone: at the top of the Workspaces tab, tap `All`, `Just me` (when it appears),
 Desktop: the Home sidebar has no filter row. To see DMs on their own, use the Messages sidebar.
 Notes: `Messages` shows DMs and group DMs only. `Just me` shows groups with only you, with or without your Tlonbot; it hides when none qualify. If it disappears while selected, the list returns to `All`. `With others` includes other groups, pinned channels and groups whose members haven't loaded yet. `All` shows everything. Pinned chats are filtered too. The filter row needs a nonempty list. Restarting selects `All`. There is no unread-only filter.
 
+## Put a channel on the tab bar
+<!-- src: packages/app/hooks/useProjectChannelMenu.ts, packages/app/hooks/useTabBarPins.ts, packages/app/navigation/topLevelTabs.ts, packages/app/navigation/TopLevelTabNavigator.native.tsx, packages/app/features/top/PinnedTabScreen.tsx -->
+<!-- covers: route:PinnedTab1, route:PinnedTab2, route:PinnedTab3 -->
+
+Phone: press and hold a channel in a group's side panel and tap `Add to tab bar`. The channel gets its own tab at the bottom of the app. To take it off, press and hold the channel again and tap `Remove from tab bar`.
+Notes: when the bar is full, the app asks which tab to replace. A pinned tab opens its channel.
+
 ## Find a chat by name
 <!-- src: packages/app/features/top/ChatListScreen.tsx, packages/app/features/chat-list/ChatListSearch.tsx, packages/app/hooks/useFilteredChats.ts, packages/app/hooks/useChatSearch.ts -->
 
-Phone: on the Workspaces tab, tap the magnifying glass at the top right and type in the `Filter by name` box. The list narrows as you type, within whichever filter is selected. `Clear` empties the box and `Close` hides it. If nothing matches you see `No results found.` with `Clear search`, plus `Try in All?` when a filter other than `All` is on.
+Phone: on the Workspaces tab, tap the magnifying glass at the top right and type in the `Filter by name` box. The list narrows as you type, within whichever filter is selected. `Clear` empties the box and `Close` hides it. If nothing matches you see `No results found` with `Clear search`, plus `Try in All?` when a filter other than `All` is on.
 Desktop: use the search box that ⌘K or Ctrl+K opens instead.
 Notes: this matches the names of the groups, DMs and pinned channels in the list. It does not look inside messages. It won't find a channel inside a group by the channel's name; open the group for that.
 
@@ -85,17 +92,17 @@ Desktop: hover it in the sidebar and open its three-dot menu for the same option
 Notes: the option is only there when something is unread. `Mark all as read` covers every channel in the group. There is no way to mark a chat as unread again.
 
 ## What a group's press-and-hold menu offers
-<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/features/top/chatDetails.tsx -->
+<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/features/top/chatDetails.tsx, packages/app/hooks/useTabBarPins.ts -->
 
-Phone: on the Workspaces tab, press and hold the group. `Workspace notifications` opens its notification choices. `Mark all as read` shows when something is unread. `Pin` or `Unpin` pins or unpins the group. `Sort channels` shows for a group with more than one channel. `Invite people` opens the invite screen. `Workspace info & settings` opens the group's settings.
+Phone: on the Workspaces tab, press and hold the group. `Workspace notifications` opens its notification choices. `Mark all as read` shows when something is unread. `Pin` or `Unpin` pins or unpins the group. `Add to tab bar` or `Remove from tab bar` puts the group on the tab bar or takes it off. `Sort channels` shows for a group with more than one channel. `Invite people` opens the invite screen. `Workspace info & settings` opens the group's settings.
 Desktop: hover the group in the Home sidebar and open its three-dot menu, or right-click it.
 Who: `Invite people` is there for everyone in a public group and for admins in a private or secret one. Other members see `Invites disabled`.
 Notes: there is no leave option here. "Leave workspace" is on the `Workspace info & settings` screen, except for the group's host.
 
 ## What a channel's press-and-hold menu offers
-<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/ui/components/GroupChannelsScreenView.tsx, packages/shared/src/store/useChannelHooksPreview.ts -->
+<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/ui/components/GroupChannelsScreenView.tsx, packages/shared/src/store/useChannelHooksPreview.ts, packages/app/hooks/useTabBarPins.ts -->
 
-Phone: open the group and press and hold a channel in its list. `Channel notifications` opens its notification choices. `Pin` or `Unpin` works on that channel alone. `Mark as read` shows when something is unread. `Copy link to channel` copies a link to it. `Channel info & settings` and `Workspace info & settings` open those screens. `Use channel as template` starts a new channel copied from this one. `Leave channel` asks you to confirm with `Leave`.
+Phone: open the group and press and hold a channel in its list. `Channel notifications` opens its notification choices. `Pin` or `Unpin` works on that channel alone. `Add to tab bar` or `Remove from tab bar` does the same for the channel. `Mark as read` shows when something is unread. `Copy link to channel` copies a link to it. `Channel info & settings` and `Workspace info & settings` open those screens. `Use channel as template` starts a new channel copied from this one. `Leave channel` asks you to confirm with `Leave`.
 Desktop: hover the channel in the sidebar and open its three-dot menu, or right-click it.
 Who: the channel's host sees `Cannot leave channel` instead.
 Notes: `Use channel as template` is on chat and gallery channels only. A group with one channel has no channel list; pressing and holding it on the Workspaces tab gives the group's menu. Channels you haven't joined have no menu.
@@ -133,11 +140,11 @@ Who: admins get a list-with-a-pencil icon at the top right for managing channels
 Notes: `Available Channels` lists channels you haven't joined, each marked `Join`; tap one to join. An empty group says `No channels available in this workspace yet.`
 
 ## Sort a group's channels by recent activity or by arrangement
-<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/ui/components/GroupChannelsScreenView.tsx, packages/shared/src/db/keyValue.ts -->
+<!-- src: packages/app/ui/components/ChatOptionsSheet.tsx, packages/app/ui/contexts/chatOptions/chatOptions.tsx, packages/app/ui/components/GroupChannelsScreenView.tsx, packages/shared/src/db/keyValue.ts, packages/shared/src/logic/projectWorkspace.ts -->
 
 Phone: on the Workspaces tab, press and hold a group, tap `Sort channels`, then pick `Sort by recency` or `Sort by arrangement`.
 Desktop: hover the group in the Home sidebar, open its three-dot menu and pick `Sort channels`.
-Notes: `Sort channels` only shows for a group with more than one channel. Recency is the default. It puts every channel under one `Recent Channels` heading, newest activity first. Arrangement shows the sections the group's admins set up, then `All Channels` for anything not in a section. Your choice applies to every group, not only the one you picked it from. You can't drag channels into an order of your own.
+Notes: `Sort channels` only shows for a group with more than one channel. Recency is the default. It lists every channel together, newest activity first. Arrangement shows the sections the group's admins set up, then `All channels` for anything not in a section. Your choice applies to every group, not only the one you picked it from. You can't drag channels into an order of your own.
 
 ## What the Connecting or Syncing line under the title means
 <!-- src: packages/app/hooks/useSyncStatus.ts, packages/app/features/top/ChatListScreen.tsx, packages/app/navigation/desktop/HomeSidebar.tsx, packages/app/navigation/desktop/MessagesSidebar.tsx, packages/shared/src/store/session.ts, packages/app/ui/components/ScreenHeader/ScreenHeader.tsx, packages/app/features/chat-list/ChatList.tsx -->
