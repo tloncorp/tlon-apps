@@ -49,7 +49,10 @@ vi.mock('@tloncorp/shared', () => ({
   createDevLogger: () => ({ trackError: mocks.trackError }),
 }));
 vi.mock('@tloncorp/shared/store', () => ({}));
-vi.mock('../botModels/useBotModelCatalog', () => ({
+vi.mock('../botModels/useBotModelCatalog', async (importActual) => ({
+  reportReadFailure: (
+    await importActual<typeof import('../botModels/useBotModelCatalog')>()
+  ).reportReadFailure,
   READ_OPTIONS: {
     staleTime: Infinity,
     refetchOnMount: 'always',

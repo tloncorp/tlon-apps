@@ -10,7 +10,10 @@ import * as store from '@tloncorp/shared/store';
 import { useEffect, useMemo } from 'react';
 
 import { useCurrentUserId } from '../../hooks/useCurrentUser';
-import { READ_OPTIONS } from '../botModels/useBotModelCatalog';
+import {
+  READ_OPTIONS,
+  reportReadFailure,
+} from '../botModels/useBotModelCatalog';
 
 const logger = createDevLogger('botCommandValues', false);
 
@@ -41,22 +44,6 @@ export function useBotCommandValuesSource(
         : null,
     [supported, bot, currentUserId]
   );
-}
-
-/** Reports a read that failed in a way the client has not reported. */
-async function reportFailure<T>(read: Promise<T>): Promise<T> {
-  try {
-    return await read;
-  } catch (error) {
-    const known = error instanceof api.BotCommandValuesError;
-    if (!known || (!error.reported && error.reason !== 'aborted')) {
-      logger.trackError('Bot command values read failed', {
-        reason: known ? error.reason : undefined,
-        errorMessage: known ? undefined : String(error),
-      });
-    }
-    throw error;
-  }
 }
 
 /**
@@ -92,13 +79,16 @@ export function useBotCommandValues({
     // No abort signal is taken, so the read outlives the popup.
     queryFn: target
       ? () =>
-          reportFailure(
+          reportReadFailure(
             api.getBotCommandValues({
               bot: target.source.bot,
               address: target.source.address,
               names: target.argument.names,
               index: target.argument.index,
-            })
+            }),
+            api.BotCommandValuesError,
+            logger,
+            'Bot command values read failed'
           )
       : skipToken,
     ...READ_OPTIONS,

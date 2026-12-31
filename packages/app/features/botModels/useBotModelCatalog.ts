@@ -43,21 +43,37 @@ export const READ_OPTIONS = {
   retry: false,
 } as const;
 
-/** Reports a read that failed in a way the client has not reported. */
-async function reportFailure<T>(read: Promise<T>): Promise<T> {
+/**
+ * Reports a read that failed in a way the client has not reported: anything
+ * but an error of the read's own class that is already reported or aborted.
+ */
+export async function reportReadFailure<T>(
+  read: Promise<T>,
+  known: new (...args: never[]) => { reason: string; reported: boolean },
+  log: Pick<ReturnType<typeof createDevLogger>, 'trackError'>,
+  message: string
+): Promise<T> {
   try {
     return await read;
   } catch (error) {
-    const known = error instanceof api.BotModelReadError;
-    if (!known || (!error.reported && error.reason !== 'aborted')) {
-      logger.trackError('Bot model catalog read failed', {
-        reason: known ? error.reason : undefined,
-        errorMessage: known ? undefined : String(error),
+    const isKnown = error instanceof known;
+    if (!isKnown || (!error.reported && error.reason !== 'aborted')) {
+      log.trackError(message, {
+        reason: isKnown ? error.reason : undefined,
+        errorMessage: isKnown ? undefined : String(error),
       });
     }
     throw error;
   }
 }
+
+const reportFailure = <T>(read: Promise<T>) =>
+  reportReadFailure(
+    read,
+    api.BotModelReadError,
+    logger,
+    'Bot model catalog read failed'
+  );
 
 /** The bot's reason for answering with no list, as the sheet says it. */
 function answerLine(answer: api.BotModelCatalogFailure): string {
