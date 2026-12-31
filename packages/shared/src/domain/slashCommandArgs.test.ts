@@ -400,6 +400,38 @@ describe('live values', () => {
     ]);
   });
 
+  test('a value with capitals is listed for its prefix in either case', () => {
+    const ids = [{ type: 'word', value: 'ft:gpt-4o:AbC12' }] as const;
+    const listed = (text: string) =>
+      live(text, ids)
+        ?.candidates.filter((c) => c.live)
+        .map((c) => c.value);
+    expect(listed('/model ft:gpt-4o:a')).toEqual(['ft:gpt-4o:AbC12']);
+    expect(listed('/model FT:GPT-4O:A')).toEqual(['ft:gpt-4o:AbC12']);
+    expect(
+      live('/model ft:gpt-4o:AbC12', ids)?.candidates.map((c) => [
+        c.value,
+        c.own,
+      ])
+    ).toEqual([['ft:gpt-4o:AbC12', undefined]]);
+  });
+
+  test('a ship value matches what is typed with or without its sig', () => {
+    const ships = [{ type: 'ship', value: '~zod' }] as const;
+    expect(live('/unban zo', ships)?.candidates).toEqual([
+      { value: '~zod', kind: 'ship', more: false, live: true },
+    ]);
+    expect(live('/unban ~zo', ships)?.candidates).toEqual([
+      { value: '~zod', kind: 'ship', more: false, live: true },
+    ]);
+    // The same ship typed in full is not offered again as the user's own.
+    expect(live('/unban zod', ships)).toMatchObject({
+      candidates: [{ value: '~zod', live: true }],
+      freeKind: null,
+    });
+    expect(live('/unban zod', ships)?.candidates).toHaveLength(1);
+  });
+
   test("values only suggest: a word not among them is offered as the user's own", () => {
     const names = [{ type: 'word', value: 'launch-day' }] as const;
     expect(live('/forget ', names)).toMatchObject({

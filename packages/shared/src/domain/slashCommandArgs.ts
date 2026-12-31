@@ -259,16 +259,31 @@ export type SlashCommandLiveValues =
   | readonly StewardCompletionValue[]
   | 'loading';
 
-// A word typed out in full leads, ahead of longer words it begins, so it is
-// the one Enter stands on.
+// A ship is matched without its sig, which the parser reads either way.
+function matchable(candidate: SlashCommandArgumentCandidate, word: string) {
+  return candidate.kind === 'ship' ? word.replace(/^~/, '') : word;
+}
+
+// Whether the candidate is the word typed. The parser matches fixed words
+// case-sensitively, so a value differing only in case is another word.
+function isTyped(candidate: SlashCommandArgumentCandidate, query: string) {
+  return matchable(candidate, candidate.value) === matchable(candidate, query);
+}
+
+// Candidates the typed part of a word begins, in any case. A word typed out
+// in full leads, ahead of longer words it begins, so it is the one Enter
+// stands on.
 function fittingFirst(
   candidates: SlashCommandArgumentCandidate[],
   query: string
 ): SlashCommandArgumentCandidate[] {
-  const typed = query.toLowerCase();
   return candidates
-    .filter((c) => c.value.startsWith(typed))
-    .sort((a, b) => Number(b.value === query) - Number(a.value === query));
+    .filter((c) =>
+      matchable(c, c.value)
+        .toLowerCase()
+        .startsWith(matchable(c, query).toLowerCase())
+    )
+    .sort((a, b) => Number(isTyped(b, query)) - Number(isTyped(a, query)));
 }
 
 /**
@@ -330,7 +345,7 @@ export function completeSlashCommandArgument(
   if (
     total > 0 &&
     free.length > 0 &&
-    ![...fitting, ...fittingLive].some((c) => c.value === query)
+    ![...fitting, ...fittingLive].some((c) => isTyped(c, query))
   ) {
     const kind = query ? free.find((type) => reads(type, query)) : undefined;
     if (kind) {
