@@ -21,6 +21,7 @@ function InputSlashCommandPopupInternal(
     options,
     query,
     argument,
+    argumentCommand,
     onSelectSlashCommand,
     onSelectArgument,
     onDismiss,
@@ -35,6 +36,7 @@ function InputSlashCommandPopupInternal(
     // What is typed after the slash.
     query: string;
     argument?: SlashCommandArgumentCompletion | null;
+    argumentCommand?: SlashCommandOption | null;
     onSelectSlashCommand: (option: SlashCommandOption) => void;
     onSelectArgument?: (candidate: SlashCommandArgumentCandidate) => void;
     onDismiss?: () => void;
@@ -94,6 +96,7 @@ function InputSlashCommandPopupInternal(
               options={options}
               query={query}
               argument={shownArgument}
+              argumentCommand={argumentCommand}
               onPressArgument={onSelectArgument}
               ref={ref}
             />
@@ -117,6 +120,7 @@ function InputSlashCommandPopupInternal(
           options={options}
           query={query}
           argument={shownArgument}
+          argumentCommand={argumentCommand}
           onPressArgument={onSelectArgument}
           ref={ref}
         />

@@ -33,7 +33,18 @@ describe('completeSlashCommandArgument', () => {
       freeKind: null,
       live: null,
       loading: false,
+      whole: true,
     });
+  });
+
+  test('a command is whole while nothing is typed and what is left may be left out', () => {
+    expect(complete('/zdr ')?.whole).toBe(true);
+    expect(complete('/models openai ')?.whole).toBe(true);
+    expect(complete('/zdr o')?.whole).toBe(false);
+    expect(complete('/remember ')?.whole).toBe(false);
+    expect(completeSlashCommandArgument('/zdr  on', 5, commands)?.whole).toBe(
+      false
+    );
   });
 
   test('the typed part of a word filters, and the word itself may be sent as text', () => {

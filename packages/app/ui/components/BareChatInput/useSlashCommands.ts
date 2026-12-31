@@ -235,6 +235,16 @@ export function useSlashCommands({
     [input, declaredCompletion, liveValues, commands]
   );
 
+  // The command whose argument is being completed.
+  const argumentCommand = useMemo(
+    () =>
+      argumentCompletion
+        ? (commands.find((c) => c.command === argumentCompletion.command) ??
+          null)
+        : null,
+    [argumentCompletion, commands]
+  );
+
   const argumentHint = useMemo(
     () =>
       input
@@ -349,6 +359,7 @@ export function useSlashCommands({
     slashCommandQuery,
     rankedSlashCommands,
     argumentCompletion,
+    argumentCommand,
     argumentHint,
     hasSlashCommandCandidates,
     isSlashCommandPopupVisible,

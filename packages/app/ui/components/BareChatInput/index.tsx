@@ -485,6 +485,7 @@ function BareChatInput(
     slashCommandQuery,
     rankedSlashCommands,
     argumentCompletion,
+    argumentCommand,
     argumentHint,
     hasSlashCommandCandidates,
     isSlashCommandPopupVisible,
@@ -1694,12 +1695,14 @@ function BareChatInput(
 
       if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
         e.preventDefault();
-        // Enter on a word already typed in full sends the message; Tab
-        // accepts it, moving on to what may follow.
+        // Enter on the command's own row, or on a word already typed in
+        // full, sends the message; Tab accepts a word, moving on to what may
+        // follow.
         const selectedArgument =
           slashCommandRef.current?.selectedArgument() ?? null;
         const sendsAsTyped =
-          selectedArgument !== null && isTypedInFull(selectedArgument);
+          slashCommandRef.current?.isCommandSelected() ||
+          (selectedArgument !== null && isTypedInFull(selectedArgument));
         if (
           isSlashCommandModeActive &&
           hasSlashCommandCandidates &&
@@ -1752,6 +1755,7 @@ function BareChatInput(
       slashCommandOptions={rankedSlashCommands}
       slashCommandQuery={slashCommandQuery}
       slashCommandArgument={argumentCompletion}
+      slashCommandArgumentCommand={argumentCommand}
       mentionRef={mentionRef}
       slashCommandRef={slashCommandRef}
       onSelectMention={onMentionSelect}

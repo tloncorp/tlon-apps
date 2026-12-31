@@ -1,4 +1,7 @@
-import type { SlashCommandArgumentCompletion } from '@tloncorp/shared/domain';
+import type {
+  SlashCommandArgumentCompletion,
+  SlashCommandOption,
+} from '@tloncorp/shared/domain';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -14,6 +17,7 @@ vi.mock('react-native', () => ({
 vi.mock('tamagui', () => ({
   View: 'View',
   XStack: 'XStack',
+  getTokenValue: () => 8,
 }));
 vi.mock('@tloncorp/ui', () => ({
   Icon: 'Icon',
@@ -65,11 +69,13 @@ const work: SlashCommandArgumentCompletion = {
   freeKind: null,
   live: null,
   loading: false,
+  whole: false,
 };
 
 function render(
   argument: SlashCommandArgumentCompletion,
-  onPressArgument = vi.fn()
+  onPressArgument = vi.fn(),
+  argumentCommand?: SlashCommandOption
 ) {
   const ref = React.createRef<SlashCommandController>();
   act(() => {
@@ -80,6 +86,7 @@ function render(
         query=""
         onPress={vi.fn()}
         argument={argument}
+        argumentCommand={argumentCommand}
         onPressArgument={onPressArgument}
       />
     );
@@ -130,6 +137,68 @@ test('ArrowDown moves to the next-best candidate', () => {
   act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
   act(() => ref.current?.handleSlashCommandKey('Enter'));
   expect(onPressArgument).toHaveBeenCalledWith(work.candidates[0]);
+});
+
+describe("the command's row", () => {
+  const command: SlashCommandOption = {
+    command: '/zdr',
+    title: 'Zero data retention',
+    subtitle: 'Show or set zero data retention routing',
+    priority: 13,
+  };
+  const zdr: SlashCommandArgumentCompletion = {
+    command: '/zdr',
+    help: 'switch',
+    query: '',
+    start: 5,
+    end: 5,
+    candidates: [
+      { value: 'on', kind: 'tell', more: false },
+      { value: 'off', kind: 'tell', more: false },
+    ],
+    total: 2,
+    freeKind: null,
+    live: null,
+    loading: false,
+    whole: true,
+  };
+  const sendKey = () =>
+    renderer.root.findAllByProps({ testID: 'SlashCommandSendKey' });
+
+  test('leads a whole command and holds the selection until an arrow moves it', () => {
+    const onPressArgument = vi.fn();
+    const ref = render(zdr, onPressArgument, command);
+    expect(titles()).toEqual(['Zero data retention', 'on', 'off']);
+    expect(sendKey()).not.toHaveLength(0);
+    expect(ref.current?.isCommandSelected()).toBe(true);
+    expect(ref.current?.selectedArgument()).toBeNull();
+
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
+    expect(ref.current?.isCommandSelected()).toBe(false);
+    expect(ref.current?.selectedArgument()).toBe(zdr.candidates[0]);
+
+    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    expect(ref.current?.isCommandSelected()).toBe(true);
+  });
+
+  test('accepting from it takes the first candidate', () => {
+    const onPressArgument = vi.fn();
+    const ref = render(zdr, onPressArgument, command);
+    act(() => ref.current?.handleSlashCommandKey('Enter'));
+    expect(onPressArgument).toHaveBeenCalledWith(zdr.candidates[0]);
+  });
+
+  test('only labels the list once a word is typed', () => {
+    const ref = render(
+      { ...zdr, query: 'o', end: 6, whole: false },
+      vi.fn(),
+      command
+    );
+    expect(titles()).toEqual(['Zero data retention', 'on', 'off']);
+    expect(sendKey()).toHaveLength(0);
+    expect(ref.current?.isCommandSelected()).toBe(false);
+    expect(ref.current?.selectedArgument()).toBe(zdr.candidates[0]);
+  });
 });
 
 test("the user's own word is offered to send as typed", () => {
@@ -212,6 +281,7 @@ describe('live values', () => {
     freeKind: 'word',
     live: { names: ['model'], index: 1 },
     loading: true,
+    whole: true,
   };
   const answered: SlashCommandArgumentCompletion = {
     ...models,

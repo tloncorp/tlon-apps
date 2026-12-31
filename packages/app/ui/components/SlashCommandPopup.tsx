@@ -26,6 +26,9 @@ export interface SlashCommandController {
   handleSlashCommandKey(key: 'ArrowUp' | 'ArrowDown' | 'Enter'): void;
   // The argument candidate the keys would accept, if any.
   selectedArgument(): SlashCommandArgumentCandidate | null;
+  // The command's own row holds the selection, so Enter sends the text as it
+  // stands.
+  isCommandSelected(): boolean;
 }
 export type SlashCommandPopupRef =
   React.RefObject<SlashCommandController | null>;
@@ -48,6 +51,38 @@ function useScrollIntoViewWhenSelected(selected: boolean) {
   return rowRef;
 }
 
+function SlashCommandOptionRow({
+  selected,
+  option,
+  children,
+}: {
+  selected: boolean;
+  option: SlashCommandOption;
+  children?: React.ReactNode;
+}) {
+  const icon = toIconType(option.icon);
+  const subtitle = option.subtitle
+    ? `${option.command} · ${option.subtitle}`
+    : option.command;
+
+  return (
+    <ListItem
+      alignItems="center"
+      justifyContent="flex-start"
+      paddingRight="$3xl"
+      padding="$s"
+      backgroundColor={selected ? '$positiveBackground' : 'unset'}
+    >
+      <ListItem.SystemIcon icon={icon} size="$4xl" />
+      <ListItem.MainContent>
+        <ListItem.Title>{option.title}</ListItem.Title>
+        <ListItem.Subtitle>{subtitle}</ListItem.Subtitle>
+      </ListItem.MainContent>
+      {children}
+    </ListItem>
+  );
+}
+
 function SlashCommandOptionItem({
   selected,
   option,
@@ -59,10 +94,6 @@ function SlashCommandOptionItem({
 }) {
   const handlePress = useBoundHandler(option, onPress);
   const rowRef = useScrollIntoViewWhenSelected(selected);
-  const icon = toIconType(option.icon);
-  const subtitle = option.subtitle
-    ? `${option.command} · ${option.subtitle}`
-    : option.command;
 
   return (
     <View ref={rowRef}>
@@ -71,20 +102,54 @@ function SlashCommandOptionItem({
         onPress={handlePress}
         data-testid={`${option.command}-slash-command`}
       >
-        <ListItem
-          alignItems="center"
-          justifyContent="flex-start"
-          paddingRight="$3xl"
-          padding="$s"
-          backgroundColor={selected ? '$positiveBackground' : 'unset'}
-        >
-          <ListItem.SystemIcon icon={icon} size="$4xl" />
-          <ListItem.MainContent>
-            <ListItem.Title>{option.title}</ListItem.Title>
-            <ListItem.Subtitle>{subtitle}</ListItem.Subtitle>
-          </ListItem.MainContent>
-        </ListItem>
+        <SlashCommandOptionRow selected={selected} option={option} />
       </Pressable>
+    </View>
+  );
+}
+
+function SlashCommandDivider() {
+  return (
+    <View
+      height={1}
+      marginVertical="$xs"
+      backgroundColor="$border"
+      testID="SlashCommandDivider"
+    />
+  );
+}
+
+// The command whose argument is being completed, as its row in the list of
+// names. While the text is a whole command as it stands, the row holds the
+// selection and Enter sends it.
+function SlashCommandArgumentCommand({
+  option,
+  selected,
+  sends,
+}: {
+  option: SlashCommandOption;
+  selected: boolean;
+  sends: boolean;
+}) {
+  return (
+    <View testID="SlashCommandArgumentCommand">
+      <SlashCommandOptionRow selected={selected} option={option}>
+        {sends ? (
+          <View
+            borderWidth={1}
+            borderColor="$border"
+            borderRadius="$s"
+            paddingHorizontal="$s"
+            paddingVertical="$2xs"
+            testID="SlashCommandSendKey"
+          >
+            <Text size="$label/s" color="$secondaryText">
+              Send ↵
+            </Text>
+          </View>
+        ) : null}
+      </SlashCommandOptionRow>
+      <SlashCommandDivider />
     </View>
   );
 }
@@ -244,6 +309,11 @@ function SlashCommandArgumentHeader({
   );
 }
 
+// Under the command's row, the candidates start where its title does.
+function argumentIndent() {
+  return getTokenValue('$4xl', 'size') + getTokenValue('$l', 'space');
+}
+
 // A long list such as /work's actions scrolls.
 const ARGUMENT_LIST_MAX_HEIGHT = Platform.OS === 'web' ? 360 : 240;
 
@@ -319,14 +389,7 @@ function SlashCommandNameList({
             option={option}
             onPress={onPress}
           />
-          {divided && index === HEAD_ROWS - 1 ? (
-            <View
-              height={1}
-              marginVertical="$xs"
-              backgroundColor="$border"
-              testID="SlashCommandDivider"
-            />
-          ) : null}
+          {divided && index === HEAD_ROWS - 1 ? <SlashCommandDivider /> : null}
         </React.Fragment>
       ))}
     </ScrollView>
@@ -339,6 +402,7 @@ function SlashCommandPopupInternal(
     query,
     onPress,
     argument,
+    argumentCommand,
     onPressArgument,
   }: PropsWithRef<{
     options: SlashCommandOption[];
@@ -347,12 +411,19 @@ function SlashCommandPopupInternal(
     onPress: (option: SlashCommandOption) => void;
     // The argument after a command's name; replaces the list of names.
     argument?: SlashCommandArgumentCompletion | null;
+    // The command `argument` belongs to, shown above its candidates.
+    argumentCommand?: SlashCommandOption | null;
     onPressArgument?: (candidate: SlashCommandArgumentCandidate) => void;
   }>,
   ref: React.Ref<SlashCommandController>
 ) {
   const subSet = useMemo(() => (argument ? [] : options), [argument, options]);
-  const rowCount = argument ? argument.candidates.length : subSet.length;
+  // While the text is a whole command, the command's row is the first that
+  // can be selected, ahead of the candidates.
+  const commandRows = argument?.whole && argumentCommand ? 1 : 0;
+  const rowCount = argument
+    ? commandRows + argument.candidates.length
+    : subSet.length;
   const [chosenIndex, setSelectedIndex] = useState(0);
   // A refreshed answer may bring fewer live rows than were chosen among.
   const selectedIndex = Math.min(chosenIndex, Math.max(rowCount - 1, 0));
@@ -378,7 +449,10 @@ function SlashCommandPopupInternal(
 
   useImperativeHandle(ref, () => ({
     selectedArgument() {
-      return argument?.candidates[selectedIndex] ?? null;
+      return argument?.candidates[selectedIndex - commandRows] ?? null;
+    },
+    isCommandSelected() {
+      return commandRows > 0 && selectedIndex === 0;
     },
     handleSlashCommandKey(key) {
       switch (key) {
@@ -392,7 +466,10 @@ function SlashCommandPopupInternal(
           break;
         case 'Enter':
           if (argument) {
-            const candidate = argument.candidates[selectedIndex];
+            // Enter on the command's row sends, so this is Tab there: it
+            // takes the first candidate.
+            const candidate =
+              argument.candidates[Math.max(selectedIndex - commandRows, 0)];
             if (candidate) {
               onPressArgument?.(candidate);
             }
@@ -407,14 +484,25 @@ function SlashCommandPopupInternal(
   if (argument && onPressArgument) {
     return (
       <ContactList testID="SlashCommandPopup">
-        {argument.help || argument.total > 0 ? (
-          <SlashCommandArgumentHeader argument={argument} />
+        {argumentCommand ? (
+          <SlashCommandArgumentCommand
+            option={argumentCommand}
+            selected={
+              commandRows > 0 && selectedIndex === 0 && Platform.OS === 'web'
+            }
+            sends={commandRows > 0 && Platform.OS === 'web'}
+          />
         ) : null}
-        <SlashCommandArgumentList
-          argument={argument}
-          selectedIndex={selectedIndex}
-          onPress={onPressArgument}
-        />
+        <View paddingLeft={argumentCommand ? argumentIndent() : 0}>
+          {argument.help || argument.total > 0 ? (
+            <SlashCommandArgumentHeader argument={argument} />
+          ) : null}
+          <SlashCommandArgumentList
+            argument={argument}
+            selectedIndex={selectedIndex - commandRows}
+            onPress={onPressArgument}
+          />
+        </View>
       </ContactList>
     );
   }

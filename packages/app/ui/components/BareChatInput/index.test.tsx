@@ -1047,7 +1047,8 @@ describe('slash command arguments', () => {
     });
 
     // The popup is mocked, so the test stands in for its selection.
-    async function selecting(text: string, value: string) {
+    // A null value stands for the command's own row.
+    async function selecting(text: string, value: string | null) {
       mocks.platform = 'web';
       const sendPostFromDraft = vi.fn(async () => {});
       await mount({
@@ -1061,7 +1062,8 @@ describe('slash command arguments', () => {
       );
       const handleSlashCommandKey = vi.fn();
       container().props.slashCommandRef.current = {
-        selectedArgument: () => candidate,
+        selectedArgument: () => candidate ?? null,
+        isCommandSelected: () => value === null,
         handleSlashCommandKey,
       };
       const press = (key: string) =>
@@ -1080,6 +1082,13 @@ describe('slash command arguments', () => {
       expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
       expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
       keys.handleSlashCommandKey.mockClear();
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test("Enter on the command's own row sends the command as it stands", async () => {
+      const keys = await selecting('/model ', null);
       await keys.press('Enter');
       expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
       expect(keys.sendPostFromDraft).toHaveBeenCalled();

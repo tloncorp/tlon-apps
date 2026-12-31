@@ -67,6 +67,9 @@ export interface SlashCommandArgumentCompletion {
   live: SlashCommandLiveArgument | null;
   // Its values are being read and none are known yet.
   loading: boolean;
+  // The text is a whole command as it stands: nothing is typed at the cursor
+  // or after it, and every argument still to come may be left out.
+  whole: boolean;
 }
 
 export interface SlashCommandArgumentSelection {
@@ -368,6 +371,14 @@ export function completeSlashCommandArgument(
       ? { names: liveArgument.names, index: liveArgument.index }
       : null,
     loading: liveArgument !== null && live === 'loading',
+    whole:
+      query === '' &&
+      /^[ \t\n\r]*$/.test(text.slice(cursor)) &&
+      states.some(
+        (state) =>
+          state === 'line' ||
+          state.entries.slice(state.from).every((entry) => entry.optional)
+      ),
   };
 }
 
