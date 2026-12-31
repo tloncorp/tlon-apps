@@ -1386,7 +1386,7 @@
   =/  values=completions:hc
     :~  [[%word 'd1'] 'DM from ~dev']
         [[%word 'c2'] 'Mention in chat/~lux/test by ~bus']
-        [[%word 'g3'] 'Group invite from ~lux']
+        [[%word 'g3'] 'Group invite from ~lux to ~lux/club']
     ==
   ;<  ~  bind:m  (hand-up live-hand)
   ;<  ~  bind:m  (ex-answered (asking ~nec /allow/1) values)

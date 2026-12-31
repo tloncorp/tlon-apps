@@ -1685,9 +1685,10 @@ address names no conversation, or the path names no live argument. One
 kicks the watch. A kick with no fact means the values could not be read.
 
 - `/allow`, `/reject` and `/ban` argument 1: the open requests' ids,
-  oldest first as `/pending` lists them, each with what it asks as help:
-  `DM from ~ship`, `Group invite from ~ship` or `Mention in <nest> by
-  ~ship`. Answered in the watch's event.
+  oldest first as `/pending` lists them, each with its `/pending` row
+  without the id as help, the channel or group named by its id alone:
+  `DM from ~ship`, `Group invite from ~ship to ~host/name` or `Mention in
+  <nest> by ~ship`. Answered in the watch's event.
 - `/unban` argument 1: the ships on Tlon's native block list, as `/banned`
   lists them, sorted, without help. Answered in the watch's event.
 - `/revoke` argument 1: every ship holding a DM grant or a channel's grant,

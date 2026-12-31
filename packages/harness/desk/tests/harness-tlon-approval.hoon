@@ -629,14 +629,14 @@
     !>(&)
   !>((lte (lent (parts (pending-card:ask (reap carded:ask row)))) 50))
 ::  What a DM request, a channel request and a group invite each ask, as
-::  /pending words it without the id, the channel by its nest.
+::  /pending words it without the id, the channel and the group by their ids.
 ::
 ++  test-asked
   ;:  weld
       (expect-eq !>('DM from ~dev') !>((asked:ask [~dev [%place ~] ~2026.9.9])))
       %+  expect-eq  !>('Mention in chat/~lux/test by ~dev')
       !>((asked:ask [~dev [%place `room] ~2026.9.9]))
-      %+  expect-eq  !>('Group invite from ~dev')
+      %+  expect-eq  !>('Group invite from ~dev to ~lux/club')
       !>((asked:ask [~dev [%group [~lux %club]] ~2026.9.9]))
   ==
 --

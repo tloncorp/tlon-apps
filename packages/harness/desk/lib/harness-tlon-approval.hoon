@@ -327,12 +327,7 @@
     %+  weld
       %+  turn  shown
       |=  [id=@t =approval:t where=(unit (list inline:d))]
-      ^-  (list inline:d)
-      =/  ship=inline:d  [%ship who.approval]
-      ?~  where  ~[(rap 3 '  #' id ' - DM from ' ~) ship]
-      ?:  ?=(%group -.topic.approval)
-        [(rap 3 '  #' id ' - Group invite from ' ~) ship ' to ' u.where]
-      [(rap 3 '  #' id ' - Mention in ' ~) (weld u.where `(list inline:d)`~[' by ' ship])]
+      (row (rap 3 '  #' id ' - ' ~) approval where)
     ?:  =(0 more)  ~
     `(list (list inline:d))`~[~[(rap 3 '  and ' (crip (a-co:co more)) ' more.' ~)]]
   =/  lines=(list inline:d)
@@ -343,16 +338,29 @@
       ?~(lines ~ t.lines)
       ~['Use /allow, /reject, or /ban with the ID.']
   ==
-::  +asked: what a request asks, as a /pending row words it, without the
-::  id and with a channel as +place-text writes it
+::  +row: what a request asks, as a /pending row words it after .lead, with
+::  the channel or group .where names, ~ for a DM
+::
+++  row
+  |=  [lead=@t =approval:t where=(unit (list inline:d))]
+  ^-  (list inline:d)
+  =/  ship=inline:d  [%ship who.approval]
+  ?~  where  ~[(cat 3 lead 'DM from ') ship]
+  ?:  ?=(%group -.topic.approval)
+    [(cat 3 lead 'Group invite from ') ship ' to ' u.where]
+  [(cat 3 lead 'Mention in ') (weld u.where `(list inline:d)`~[' by ' ship])]
+::  +asked: a request's /pending row as text, without its id, and with the
+::  channel or group named by its id alone, as when its title is unknown
 ::
 ++  asked
   |=  =approval:t
   ^-  @t
-  =/  ship  (scot %p who.approval)
-  ?:  ?=(%group -.topic.approval)  (cat 3 'Group invite from ' ship)
-  ?~  place.topic.approval  (cat 3 'DM from ' ship)
-  (rap 3 'Mention in ' (place-text place.topic.approval) ' by ' ship ~)
+  %-  inlines-to-text:story
+  %^  row  ''  approval
+  ?-  -.topic.approval
+    %place  ?~(place.topic.approval ~ `(channel-label u.place.topic.approval ~))
+    %group  `(group-label flag.topic.approval ~)
+  ==
 ::  +divider: a card's Divider component
 ::
 ++  divider
