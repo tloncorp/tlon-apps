@@ -4,7 +4,8 @@
 ::  from that hint.
 /-  c=harness-command
 |%
-::  +args: the arguments in declared order, each {type, help, optional}.
+::  +args: the arguments in declared order, each {type, help, optional},
+::  and live: true on an argument whose values the bot can list.
 ++  args
   |=  entries=(list command-arg-entry:c)
   ^-  json
@@ -12,10 +13,13 @@
   %+  turn  entries
   |=  entry=command-arg-entry:c
   %-  pairs:enjs:format
-  :~  ['type' (kind arg-type.entry)]
-      ['help' s+help.entry]
-      ['optional' b+opt.entry]
-  ==
+  =/  fields=(list [@t json])
+    :~  ['type' (kind arg-type.entry)]
+        ['help' s+help.entry]
+        ['optional' b+opt.entry]
+    ==
+  ?.  live.entry  fields
+  (snoc fields ['live' b+&])
 ::  +kind: a free type by its name, a fixed word as {tell}, a choice as
 ::  {fork}, and subcommands as {cmd}, each {name, description, args}.
 ++  kind
@@ -36,6 +40,57 @@
         ['description' s+help.command-entry]
         ['args' (args args.command-entry)]
     ==
+  ==
+::  +completions: a live argument's values, each {type, value, help}, the
+::  type named as the argument's is. A number is a JSON number and a ship
+::  has its sig. help is left out when it is ''.
+++  completions
+  |=  values=completions:c
+  ^-  json
+  :-  %a
+  %+  turn  values
+  |=  =completion:c
+  %-  pairs:enjs:format
+  =*  value  value.completion
+  =/  fields=(list [@t json])
+    :~  ['type' s+-.value]
+        :-  'value'
+        ?-  -.value
+          ?(%word %line)  s+p.value
+          %numb           (numb:enjs:format p.value)
+          %ship           s+(scot %p p.value)
+        ==
+    ==
+  ?:  =('' help.completion)  fields
+  (snoc fields ['help' s+help.completion])
+::  +addressed: the argument a completion path names: the command and any
+::  subcommands in .names, then the 1-based .index into the innermost
+::  argument list; ~ when the path names none. A subcommand is found among
+::  the subcommands any argument of the one before it offers.
+++  addressed
+  |=  [entries=(list command-entry:c) names=(list @tas) index=@ud]
+  ^-  (unit command-arg-entry:c)
+  ?~  names  ~
+  =/  found  (skim entries |=(=command-entry:c =(i.names name.command-entry)))
+  ?~  found  ~
+  ?^  t.names
+    %=    $
+        names  t.names
+        entries
+      %-  zing
+      (turn args.i.found |=(entry=command-arg-entry:c (offered arg-type.entry)))
+    ==
+  ?:  |(=(0 index) (gth index (lent args.i.found)))  ~
+  `(snag (dec index) args.i.found)
+::  The subcommands an argument of this type offers, inside a choice too.
+++  offered
+  |=  =arg-type:c
+  ^-  (list command-entry:c)
+  ?@  arg-type  ~
+  ?-  -.arg-type
+    %tell  ~
+    %cmd   p.arg-type
+    %fork  (zing (turn p.arg-type offered))
   ==
 ::  +hint: the arguments as one line, '' for none. An optional argument
 ::  is in brackets and a required one in angle brackets, except a fixed

@@ -483,11 +483,11 @@
 ::
 ++  test-optional
   =/  numb-word=(list command-arg-entry:c)
-    ~[[%numb 'n' &] [%word 'w' |]]
+    ~[[%numb 'n' & |] [%word 'w' | |]]
   =/  ship-numb=(list command-arg-entry:c)
-    ~[[%ship 's' &] [%numb 'n' |]]
+    ~[[%ship 's' & |] [%numb 'n' | |]]
   =/  two=(list command-arg-entry:c)
-    ~[[tell+'a' 'a' &] [tell+'b' 'b' &]]
+    ~[[tell+'a' 'a' & |] [tell+'b' 'b' & |]]
   ;:  weld
     (parses numb-word " 5 x" `~[[%numb 5] [%word 'x']])
     (parses numb-word " x" `~[[%word 'x']])
@@ -508,14 +508,14 @@
 ::
 ++  test-subcommand
   =/  inner=(list command-entry:c)
-    ~[[%in 'in' 0 ~[[%word 'w' &]]]]
+    ~[[%in 'in' 0 ~[[%word 'w' & |]]]]
   =/  subs=(list command-entry:c)
     :~  [%go 'go' 0 ~]
-        [%put 'put' 0 ~[[%numb 'n' |]]]
+        [%put 'put' 0 ~[[%numb 'n' | |]]]
         [%gone 'gone' 0 ~]
-        [%outer 'outer' 0 ~[[cmd+inner 'inner' &]]]
+        [%outer 'outer' 0 ~[[cmd+inner 'inner' & |]]]
     ==
-  =/  sub=(list command-arg-entry:c)  ~[[cmd+subs 'sub' |]]
+  =/  sub=(list command-arg-entry:c)  ~[[cmd+subs 'sub' | |]]
   ;:  weld
     (parses sub " go" `~[[%cmd %go ~]])
     (parses sub " go x" ~)

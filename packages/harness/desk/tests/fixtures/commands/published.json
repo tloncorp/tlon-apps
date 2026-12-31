@@ -61,7 +61,8 @@
           ]
         },
         "help": "model or provider/model",
-        "optional": true
+        "optional": true,
+        "live": true
       }
     ]
   },
@@ -75,7 +76,8 @@
       {
         "type": "word",
         "help": "provider",
-        "optional": true
+        "optional": true,
+        "live": true
       },
       {
         "type": {
@@ -204,7 +206,8 @@
       {
         "type": "word",
         "help": "name",
-        "optional": false
+        "optional": false,
+        "live": true
       }
     ]
   },
@@ -498,7 +501,8 @@
       {
         "type": "word",
         "help": "request id",
-        "optional": true
+        "optional": true,
+        "live": true
       },
       {
         "type": "word",
@@ -517,7 +521,8 @@
       {
         "type": "word",
         "help": "request id",
-        "optional": true
+        "optional": true,
+        "live": true
       },
       {
         "type": "word",
@@ -536,7 +541,8 @@
       {
         "type": "word",
         "help": "request id",
-        "optional": true
+        "optional": true,
+        "live": true
       },
       {
         "type": "word",
@@ -555,7 +561,8 @@
       {
         "type": "ship",
         "help": "ship",
-        "optional": false
+        "optional": false,
+        "live": true
       }
     ]
   },
@@ -569,7 +576,8 @@
       {
         "type": "ship",
         "help": "ship",
-        "optional": false
+        "optional": false,
+        "live": true
       },
       {
         "type": {
