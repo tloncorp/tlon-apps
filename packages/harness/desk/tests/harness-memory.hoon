@@ -122,4 +122,25 @@
       (expect-eq !>(db.moved) !>(db.after))
       (expect-eq !>('No matching shared memories.') !>(body.read))
   ==
+::  The names a conversation sees of the facts not forgotten, newest
+::  first, each with its text on one line cut on a character boundary.
+::  A channel misses the owner's private fact and the one it forgot.
+++  test-listed
+  =/  channel  `reach:mem`[| 'chan' places ~ nobody:mem no-channels:mem]
+  =/  owner  `reach:mem`[& 'owner-dm' places ~ nobody:mem all-channels:mem]
+  =/  in-channel=source:m  ['chan' 0v1 1 ~2026.10.7 '~nec']
+  =/  in-dm=source:m  ['owner-dm' 0v2 1 ~2026.10.8 '~ten']
+  =/  long=@t  (rap 3 (snoc (reap 127 'a') 'é'))
+  =/  db  db:(command:api channel *state:m in-channel [%remember 'standup' 'Standup\0ais at nine.'])
+  =.  db  db:(command:api owner db in-dm [%remember 'secret' 'Owner only.'])
+  =.  db  db:(command:api channel db in-channel [%remember 'long' long])
+  =.  db  db:(command:api channel db in-channel [%remember 'gone' 'Old.'])
+  =.  db  db:(command:api channel db in-channel [%forget 'gone'])
+  =/  cut=@t  (rap 3 (reap 127 'a'))
+  ;:  weld
+      %+  expect-eq  !>(`(list [@t @t])`~[['long' cut] ['standup' 'Standup is at nine.']])
+      !>((listed:mem channel db 1.024))
+      %+  expect-eq  !>(`(list [@t @t])`~[['long' cut] ['secret' 'Owner only.']])
+      !>((listed:mem owner db 2))
+  ==
 --

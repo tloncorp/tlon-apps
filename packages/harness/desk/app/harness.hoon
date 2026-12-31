@@ -18,7 +18,8 @@
 /+  hl=harness, hs=harness-session, hd=harness-hand,
     hp=harness-provider, auth=harness-auth,
     oauth=harness-oauth, search=harness-search, ht=harness-tools,
-    hj=harness-json, command=harness-command, context=harness-context,
+    hj=harness-json, command=harness-command, command-json=harness-command-json,
+    context=harness-context,
     lcm-context=harness-lcm-context, lcm=harness-lcm, corpus-lib=harness-corpus,
     corpus-json=harness-corpus-json, peer-policy=harness-peer-policy,
     peer-trust=harness-peer-trust, failure=harness-failure,
@@ -85,8 +86,9 @@
 ::  A local catalog read waiting on its provider: the provider and the
 ::  credential it lists through, the session's current model there, which
 ::  a cut listing keeps, whether zero data retention applies, when the read
-::  expires, each of its two reads once it has returned, and the wire its
-::  listing request last went out on.
+::  expires, each of its two reads once it has returned, the wire its
+::  listing request last went out on, and the completion path it answers
+::  on instead of /model-catalogs/<id>, if a completion watch started it.
 ::
 +$  catalog-read
   $:  provider=@t
@@ -97,6 +99,7 @@
       models=(unit (list catalog-entry:h))
       eligible=(unit (set @t))
       sent=(unit wire)
+      on=(unit path)
   ==
 ::  The hand index, browser frames, running Tlon turns' references, inputs
 ::  whose images a provider refused, trace clocks and catalog reads are
@@ -357,12 +360,13 @@
         ::  hand as an earlier release left it, is kicked and watches again.
         =.  base  (snoc base [%give %kick ~[/v1/schedule-events] ~])
         ::  A catalog read did not survive the load, so its watcher is told
-        ::  now rather than left to wait.
+        ::  now rather than left to wait. A completion watcher still on its
+        ::  path waits on a model listing.
         =/  reads=(list path)
           %+  murn  ~(val by sup.bowl)
           |=  [* =path]
           ^-  (unit ^path)
-          ?.(?=([%model-catalogs @ ~] path) ~ `path)
+          ?.(?=(?([%model-catalogs @ ~] [%completions *]) path) ~ `path)
         =?  base  ?=(^ reads)  (snoc base [%give %kick ~(tap in (silt reads)) ~])
         =?  base  ?=(^ pending.workspace-notes)
           =/  rid  (request-id:notes-lib u.pending.workspace-notes)
@@ -611,6 +615,13 @@
       [%crons @ ~]  `this
       [%model-edits @ ~]  `this
       [%model-catalogs @ ~]  `this
+    ::
+        [%completions @ ^]
+      %+  finish-event  &
+      ^-  (quip card _this)
+      =^  cards  state  (completion-watch:hc path)
+      [cards this]
+    ::
       [%hosted @ ~]  `this
       [%tools @ ~]  `this
     ==
@@ -6353,10 +6364,68 @@
 ++  catalog-limit  1.024
 ++  eligible-url  'https://openrouter.ai/api/v1/endpoints/zdr'
 ::
+::  The answer to read .id on /model-catalogs/<id>, or as values on the
+::  completion path .on.
+::
 ++  catalog-answer
-  |=  [id=@t result=(each model-catalog:h @t)]
-  ^-  card
-  [%give %fact ~[/model-catalogs/[id]] %noun !>(result)]
+  |=  [id=@t on=(unit path) result=(each model-catalog:h @t)]
+  ^-  (list card)
+  ?~  on  ~[[%give %fact ~[/model-catalogs/[id]] %noun !>(result)]]
+  (completion-answer u.on ?:(?=(%| -.result) result [%& (catalog-values p.result)]))
+::  A catalog as the values of a live argument: a provider, or a model's id
+::  with its name.
+::
+++  catalog-values
+  |=  catalog=model-catalog:h
+  ^-  completions:hc
+  ?-  -.catalog
+    %providers  (turn providers.catalog |=(name=@t [[%word name] '']))
+    %models     (turn models.catalog |=(entry=catalog-entry:h [[%word id.entry] name.entry]))
+  ==
+::  +completion-watch: the values of the live argument a local watch on
+::  /completions/<sid>/<command>/<sub>.../<index> names among the head's
+::  commands, for session .sid whether or not it exists yet. A path that
+::  names no such argument crashes, which refuses the watch. /model's
+::  values wait on a listing whose read id is the path's, which a second
+::  watch on the path joins.
+::
+++  completion-watch
+  |=  =path
+  ^-  (quip card _state)
+  ?>  ?=([%completions @ ^] path)
+  =*  sid  i.t.path
+  =/  names  ;;((list @tas) (snip `(list @ta)`t.t.path))
+  =/  position  (slav %ud (rear t.t.path))
+  =/  entry  (addressed:command-json head-commands:hc names position)
+  ?>  &(?=(^ entry) live.u.entry)
+  ?+    [names position]  ~|([%no-completion-source names position] !!)
+      [[%models ~] %1]
+    =/  [=view:h source=?]  (catalog-view `sid)
+    :_  state
+    (completion-answer path [%& (catalog-values (catalog-providers view source))])
+  ::
+      [[%forget ~] %1]
+    :_  state
+    %+  completion-answer  path
+    :-  %&
+    %+  turn  (listed:memory (memory-reach sid) knowledge catalog-limit)
+    |=([name=@t start=@t] [[%word name] start])
+  ::
+      [[%model ~] %1]
+    =/  id  (scot %t (spat path))
+    ?:  (~(has by catalog-reads) id)  `state
+    =/  [=view:h source=?]  (catalog-view `sid)
+    =/  provider  provider:(named:routing url.config.view model.config.view)
+    (catalog-list id `path view source provider)
+  ==
+::  A completion watch's one answer, after which it ends.
+::
+++  completion-answer
+  |=  [=path values=(each completions:hc @t)]
+  ^-  (list card)
+  :~  [%give %fact ~[path] %noun !>(values)]
+      [%give %kick ~[path] ~]
+  ==
 ::  The session's view with the settings its next turn would use, which a
 ::  model change also starts from, not those of a turn under way; and
 ::  whether its source requires zero data retention. The defaults' for none.
@@ -6384,41 +6453,63 @@
   ?:  (~(has by catalog-reads) id)
     ~|('A read with this id is already under way.' !!)
   =/  [=view:h source=?]  (catalog-view sid.request)
-  =/  zdr  |(zdr.own.view zdr.defaults source)
-  =/  listing
-    |=  provider=@t
-    (models-request:command [provider ~] view defaults source credential-saved)
   ?-    -.inquiry.request
       %providers
-    =/  names  (skim listable:command |=(name=@t =(%& -:(listing name))))
-    [~[(catalog-answer id [%& %providers names zdr])] state]
+    [(catalog-answer id ~ [%& (catalog-providers view source)]) state]
   ::
       %models
-    =/  checked  (listing provider.inquiry.request)
-    ?:  ?=(%| -.checked)  [~[(catalog-answer id [%| p.checked])] state]
-    =/  provider  provider.p.checked
-    ?:  (gte ~(wyt by catalog-reads) catalog-cap)
-      :_  state
-      ~[(catalog-answer id [%| 'The bot is loading too many model lists. Try again shortly.'])]
-    =/  credential  credential.p.checked
-    =/  current=(unit @t)
-      =/  named  (named:routing url.config.view model.config.view)
-      ?.(=(provider provider.named) ~ `model.named)
-    =/  deadline  (add now.bowl ~s20)
-    =.  catalog-reads
-      (~(put by catalog-reads) id [provider credential current zdr deadline ~ ~ ~])
-    =/  url  (need (endpoint:model-context credential))
-    =/  eligibility=(list card)
-      ?.  zdr  ~
-      :_  ~
-      :*  %pass  /catalog-eligible/[id]  %arvo  %i  %request
-          [%'GET' eligible-url ~[['accept' 'application/json']] ~]  [0 3]
-      ==
-    :_  state
-    %+  weld  (model-list-cards /models/catalog/[id] credential url)
-    %+  snoc  eligibility
-    [%pass /catalog-deadline/[id]/(scot %da deadline) %arvo %b %wait deadline]
+    (catalog-list id ~ view source provider.inquiry.request)
   ==
+::  Whether zero data retention applies to a read in .view.
+::
+++  catalog-zdr
+  |=  [=view:h source=?]
+  ^-  ?
+  |(zdr.own.view zdr.defaults source)
+::
+++  catalog-listing
+  |=  [=view:h source=? provider=@t]
+  ^-  (each catalog-request:command @t)
+  ::  A read names its provider in free text; /models reads it as one word.
+  (models-request:command [(trim:tz provider) ~] view defaults source credential-saved)
+::
+++  catalog-providers
+  |=  [=view:h source=?]
+  ^-  model-catalog:h
+  :+  %providers
+    (skim listable:command |=(name=@t =(%& -:(catalog-listing view source name))))
+  (catalog-zdr view source)
+::  +catalog-list: start read .id of .provider's models in .view, answered
+::  on /model-catalogs/<id> or on the completion path .on.
+::
+++  catalog-list
+  |=  [id=@t on=(unit path) =view:h source=? provider=@t]
+  ^-  (quip card _state)
+  =/  zdr  (catalog-zdr view source)
+  =/  checked  (catalog-listing view source provider)
+  ?:  ?=(%| -.checked)  [(catalog-answer id on [%| p.checked]) state]
+  =/  provider  provider.p.checked
+  ?:  (gte ~(wyt by catalog-reads) catalog-cap)
+    :_  state
+    (catalog-answer id on [%| 'The bot is loading too many model lists. Try again shortly.'])
+  =/  credential  credential.p.checked
+  =/  current=(unit @t)
+    =/  named  (named:routing url.config.view model.config.view)
+    ?.(=(provider provider.named) ~ `model.named)
+  =/  deadline  (add now.bowl ~s20)
+  =.  catalog-reads
+    (~(put by catalog-reads) id [provider credential current zdr deadline ~ ~ ~ on])
+  =/  url  (need (endpoint:model-context credential))
+  =/  eligibility=(list card)
+    ?.  zdr  ~
+    :_  ~
+    :*  %pass  /catalog-eligible/[id]  %arvo  %i  %request
+        [%'GET' eligible-url ~[['accept' 'application/json']] ~]  [0 3]
+    ==
+  :_  state
+  %+  weld  (model-list-cards /models/catalog/[id] credential url)
+  %+  snoc  eligibility
+  [%pass /catalog-deadline/[id]/(scot %da deadline) %arvo %b %wait deadline]
 ::  Whether read .id still waits on its provider's list.
 ::
 ++  catalog-fetching
@@ -6530,11 +6621,9 @@
     :_  cancels
     %^  local-log:observe  bowl  %warn
     ['harness.models.catalog-failed' ~[['provider' %s provider.read] ['reason' %s p.result]]]
-  :_  state
-  :*  (catalog-answer id answer)
-      [%pass /catalog-deadline/[id]/(scot %da deadline.read) %arvo %b %rest deadline.read]
-      cancels
-  ==
+  =/  rest=card
+    [%pass /catalog-deadline/[id]/(scot %da deadline.read) %arvo %b %rest deadline.read]
+  [(weld (catalog-answer id on.read answer) `(list card)`[rest cancels]) state]
 ::  The wires .read still has a request out on: its listing's, unless it
 ::  returned, and its eligibility list's. A sign-in's release lookup is not
 ::  one: it ends on its own timer, and its answer finds no read.

@@ -3,8 +3,9 @@
 ::  The head answers on /model-catalogs/<id>: the providers in the poke's
 ::  event, a provider's models when its list returns. Every provider
 ::  response here is the fixture's.
-/-  h=harness, renew=harness-oauth, *harness-store
-/+  *test-agent, hl=harness, command=harness-command, auth=harness-auth
+/-  h=harness, hc=harness-command, mt=harness-memory, renew=harness-oauth, *harness-store
+/+  *test-agent, hl=harness, command=harness-command, auth=harness-auth,
+    mem=harness-memory, api=harness-memory-json
 /=  head  /app/harness
 /=  hm  /tests-integration/harness-models
 |%
@@ -104,6 +105,34 @@
   |=  saved=current-state
   ^-  current-state
   saved(zdr.defaults &)
+::  The values .cards give on completion path .path.
+::
+++  values
+  |=  [=path cards=(list card)]
+  ^-  (list (each completions:hc @t))
+  %+  murn  cards
+  |=  =card
+  ^-  (unit (each completions:hc @t))
+  ?.  ?=([%give %fact * %noun *] card)  ~
+  ?.  =(~[path] paths.p.card)  ~
+  `!<((each completions:hc @t) q.cage.p.card)
+::  .cards answer .path once with .expected, then kick it.
+::
+++  ex-values
+  |=  [=path cards=(list card) expected=(each completions:hc @t)]
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (ex-equal !>((values path cards)) !>(~[expected]))
+  =/  after
+    |-  ^-  (list card)
+    ?~  cards  ~
+    ?:  ?=([%give %fact * %noun *] i.cards)  t.cards
+    $(cards t.cards)
+  (ex-equal !>((lien after |=(=card =(card [%give %kick ~[path] ~])))) !>(&))
+++  words
+  |=  rows=(list [@t @t])
+  ^-  (each completions:hc @t)
+  [%& (turn rows |=([value=@t help=@t] [[%word value] help]))]
 ::  The answer to a %providers read of .sid in .saved.
 ::
 ++  offer
@@ -763,4 +792,143 @@
   ;<  ~  bind:m  (ex-equal !>(url.request.f) !>(device-models:auth))
   ;<  back=(list card)  bind:m  (respond:hm f 200 '{"models":[{"slug":"gpt-b"}]}')
   (ex-answer 'r1' back [%& %models 'openai' ~[['gpt-b' '' ~]] | |])
+::
+::  Completions
+::
+::  /models offers the providers a %providers read lists, at once; with
+::  no session, those the defaults allow.
+::
+++  test-completion-providers
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (start:hm fixture:hm)
+    ;<  caz=(list card)  bind:m  (do-watch /completions/local/models/1)
+    ;<  ~  bind:m  (ex-equal !>((requests:hm caz)) !>(`(list http-card:renew)`~))
+    (ex-values /completions/local/models/1 caz (words ~[['openai' ''] ['openrouter' '']]))
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    ;<  ~  bind:m  (start:hm (private fixture:hm))
+    ;<  caz=(list card)  bind:m  (do-watch /completions/fresh/models/1)
+    (ex-values /completions/fresh/models/1 caz (words ~[['openrouter' '']]))
+  ==
+::  A path that names no argument, an argument that is not live, a hand
+::  command's argument, or no index is refused.
+::
+++  test-completion-refusals
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  ;<  ~  bind:m  (start:hm fixture:hm)
+  ;<  ~  bind:m  (ex-fail (do-watch /completions/local/mystery/1))
+  ;<  ~  bind:m  (ex-fail (do-watch /completions/local/models/3))
+  ;<  ~  bind:m  (ex-fail (do-watch /completions/local/models/2))
+  ;<  ~  bind:m  (ex-fail (do-watch /completions/local/allow/1))
+  (ex-fail (do-watch /completions/local/models))
+::  Memory known in 'room' and ~bus's DM, and one 'room' forgot.
+::
+++  remembered
+  ^-  state:mt
+  =/  in-room=source:mt  ['room' 0v1 1 t0:hm '~lux']
+  =/  in-dm=source:mt  ['dm' 0v2 1 t0:hm '~bus']
+  =/  db
+    db:(command:api everything:mem *state:mt in-room [%remember 'standup' 'Standup\0ais at nine.'])
+  =.  db  db:(command:api everything:mem db in-dm [%remember 'secret' 'Bus only.'])
+  =.  db  db:(command:api everything:mem db in-room [%remember 'gone' 'Old.'])
+  db:(command:api everything:mem db in-room [%forget 'gone'])
+::  /forget offers the names the conversation sees, with their text on
+::  one line; a session the head does not have sees none here.
+::
+++  test-completion-memory
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  saved  fixture:hm
+  =.  knowledge.saved  remembered
+  ;<  ~  bind:m  (start:hm saved)
+  ;<  caz=(list card)  bind:m  (do-watch /completions/room/forget/1)
+  ;<  ~  bind:m
+    (ex-values /completions/room/forget/1 caz (words ~[['standup' 'Standup is at nine.']]))
+  ;<  caz=(list card)  bind:m  (do-watch /completions/fresh/forget/1)
+  (ex-values /completions/fresh/forget/1 caz [%& ~])
+::  /model offers the models of the session's provider when its list
+::  returns, on the completion path and not on /model-catalogs.
+::
+++  test-completion-models
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =path  /completions/local/model/1
+  ;<  ~  bind:m  (start:hm fixture:hm)
+  ;<  caz=(list card)  bind:m  (do-watch path)
+  ;<  ~  bind:m  (ex-equal !>((values path caz)) !>(`(list (each completions:hc @t))`~))
+  ;<  r=http-card:renew  bind:m  (one (listings caz))
+  ;<  ~  bind:m  (ex-equal !>(url.request.r) !>(router-catalog))
+  ;<  back=(list card)  bind:m
+    (respond:hm r 200 (rows ~[['vendor/zeta' 'Zeta'] ['vendor/alpha' 'Alpha']]))
+  ;<  ~  bind:m  (ex-values path back (words ~[['vendor/zeta' 'Zeta'] ['vendor/alpha' 'Alpha']]))
+  %+  ex-equal
+    !>((lien back |=(=card ?=([%give %fact [[%model-catalogs *] ~] *] card))))
+  !>(|)
+::  A second watch while the listing is out sends nothing and is answered
+::  with the first.
+::
+++  test-completion-join
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =path  /completions/local/model/1
+  ;<  ~  bind:m  (start:hm fixture:hm)
+  ;<  caz=(list card)  bind:m  (do-watch path)
+  ;<  r=http-card:renew  bind:m  (one (listings caz))
+  ;<  ~  bind:m
+    %-  jab-bowl
+    |=  b=bowl
+    =/  first  [%test-sub (scot %p ~zod) path]~
+    b(sup (~(put by (~(del by sup.b) first)) ~[/first] [~zod path]))
+  ;<  joined=(list card)  bind:m  (do-watch path)
+  ;<  ~  bind:m  (ex-equal !>((requests:hm joined)) !>(`(list http-card:renew)`~))
+  ;<  ~  bind:m  (ex-equal !>((values path joined)) !>(`(list (each completions:hc @t))`~))
+  ;<  back=(list card)  bind:m  (respond:hm r 200 (rows ~[['vendor/a' 'A']]))
+  (ex-values path back (words ~[['vendor/a' 'A']]))
+::  A listing the catalog refuses, at once or when it fails, is a reason.
+::
+++  test-completion-model-refused
+  ;:  weld
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  =path  /completions/local/model/1
+    ;<  ~  bind:m  (start:hm (keyed:hm ~))
+    ;<  caz=(list card)  bind:m  (do-watch path)
+    ;<  ~  bind:m  (ex-equal !>((requests:hm caz)) !>(`(list http-card:renew)`~))
+    (ex-values path caz [%| (models-not-connected:command 'openrouter')])
+  ::
+    %-  eval-mare
+    =/  m  (mare ,~)
+    ^-  form:m
+    =/  =path  /completions/local/model/1
+    ;<  ~  bind:m  (start:hm fixture:hm)
+    ;<  caz=(list card)  bind:m  (do-watch path)
+    ;<  r=http-card:renew  bind:m  (one (listings caz))
+    ;<  back=(list card)  bind:m  (respond:hm r 500 '{}')
+    (ex-values path back [%| (models-failure:command 'openrouter' 'HTTP 500')])
+  ==
+::  A load drops the listing and kicks its completion watcher.
+::
+++  test-completion-load-kicks
+  %-  eval-mare
+  =/  m  (mare ,~)
+  ^-  form:m
+  =/  =path  /completions/local/model/1
+  ;<  ~  bind:m  (start:hm fixture:hm)
+  ;<  *  bind:m  (do-watch path)
+  ;<  =vase  bind:m  get-save
+  ;<  loaded=(list card)  bind:m  (do-load head `vase)
+  %+  ex-equal
+    !>((lien loaded |=(=card =(card [%give %kick ~[path] ~]))))
+  !>(&)
 --

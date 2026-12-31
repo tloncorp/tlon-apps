@@ -242,6 +242,30 @@ the id's path, so the first request keeps its answer. Waiting listings do
 not survive a load: the head kicks each `/model-catalogs/<id>` watcher as it
 loads.
 
+A local watch on `/completions/<sid>/<command>/<sub>.../<index>` reads the
+values a live argument of one of the head's commands may take right now
+(`completions` in `sur/harness-command.hoon`). `<sid>` is the session the
+conversation has or would open under, which need not exist yet; the names
+are the command and any subcommands down to the argument list, and
+`<index>` is the argument's 1-based position in it. A path that names no
+live argument of a head command is refused, which nacks the watch.
+Otherwise the head gives one `%noun` fact, `(each completions @t)`, the
+values or why there are none, and kicks the watch in the same event:
+
+- `/models` argument 1: the providers a `[%providers ~]` read lists for the
+  session, as words with no help, in the watch's event.
+- `/forget` argument 1: the names of the memories the conversation sees,
+  forgotten ones left out, newest first, at most 1,024, each a word whose
+  help is the start of its text on one line, at most 128 bytes. A session
+  the head does not have sees only what was learned under its own id.
+- `/model` argument 1: the models of the provider the session's next turn
+  would use, each a word of the model's id with its name as help, from a
+  `[%models provider]` listing that answers on the completion path instead
+  of `/model-catalogs/<id>`. Whatever that listing would refuse, or a
+  failure, is the reason. A second watch on a path whose listing is out
+  joins it, starts nothing, and is answered with the first; a load kicks
+  every completion watcher whose listing it dropped.
+
 Publications carry `version`, `effectId`, `inputId`, `binding`, `hand`, `address`,
 `sessionId`, `capability`, `kind`, `text`, `status`, `worker`, `externalId`, and
 `attempt`, chronological `receipts`, and owner `resolutions`. One terminal publication is created per executed
