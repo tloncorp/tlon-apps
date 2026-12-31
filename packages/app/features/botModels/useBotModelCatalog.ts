@@ -33,7 +33,7 @@ const botModelCatalogQueryKeys = {
 // reconnect, and a failed read waits for Retry, as each one already waited
 // out the bot's deadline. Reads are never paused offline, so none can start
 // after the sheet is dismissed; offline, a read fails on its own.
-const READ_OPTIONS = {
+export const READ_OPTIONS = {
   staleTime: Infinity,
   refetchOnMount: 'always',
   refetchOnWindowFocus: false,

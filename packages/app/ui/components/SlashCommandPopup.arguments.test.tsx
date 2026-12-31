@@ -1,7 +1,7 @@
 import type { SlashCommandArgumentCompletion } from '@tloncorp/shared/domain';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import SlashCommandPopup, {
   type SlashCommandController,
@@ -63,6 +63,8 @@ const work: SlashCommandArgumentCompletion = {
   ],
   total: 19,
   freeKind: null,
+  live: null,
+  loading: false,
 };
 
 function render(
@@ -193,4 +195,89 @@ test('a free word shows only its help', () => {
   expect(
     renderer.root.findAllByType('ScrollView' as React.ElementType)
   ).toEqual([]);
+});
+
+describe('live values', () => {
+  const models: SlashCommandArgumentCompletion = {
+    command: '/model',
+    help: 'model or provider/model',
+    query: '',
+    start: 7,
+    end: 7,
+    candidates: [
+      { value: 'list', kind: 'tell', more: false },
+      { value: 'default', kind: 'cmd', description: 'Follow', more: true },
+    ],
+    total: 2,
+    freeKind: 'word',
+    live: { names: ['model'], index: 1 },
+    loading: true,
+  };
+  const answered: SlashCommandArgumentCompletion = {
+    ...models,
+    candidates: [
+      ...models.candidates,
+      {
+        value: 'gpt-6',
+        kind: 'word',
+        description: 'GPT 6',
+        more: false,
+        live: true,
+      },
+    ],
+    total: 3,
+    loading: false,
+  };
+
+  // The free kind's row is titled by its kind, `word`.
+  const rows = titles;
+
+  test('a first read shows one loading row under the free kind, which the keys skip', () => {
+    const onPressArgument = vi.fn();
+    const ref = render(models, onPressArgument);
+    expect(rows()).toEqual(['word', 'Loading…', 'default', 'list']);
+    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    act(() => ref.current?.handleSlashCommandKey('Enter'));
+    expect(onPressArgument).toHaveBeenCalledWith(models.candidates[1]);
+  });
+
+  test('the answer lands beyond the declared rows and keeps the selection', () => {
+    const ref = render(models);
+    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    expect(ref.current?.selectedArgument()).toBe(models.candidates[1]);
+    act(() => {
+      renderer.update(
+        <SlashCommandPopup
+          ref={ref}
+          options={[]}
+          query=""
+          onPress={vi.fn()}
+          argument={answered}
+          onPressArgument={vi.fn()}
+        />
+      );
+    });
+    expect(rows()).toEqual(['word', 'gpt-6', 'default', 'list']);
+    expect(ref.current?.selectedArgument()).toBe(answered.candidates[1]);
+    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    expect(ref.current?.selectedArgument()).toBe(answered.candidates[2]);
+    const header = renderer.root.findByProps({
+      testID: 'SlashCommandArgumentHeader',
+    });
+    expect(header.findAllByType('Text' as React.ElementType).map(text)).toEqual(
+      ['model or provider/model', '3 choices']
+    );
+  });
+
+  test('a live-only argument shows its loading row alone', () => {
+    render({
+      ...models,
+      help: 'name',
+      candidates: [],
+      total: 0,
+      freeKind: null,
+    });
+    expect(rows()).toEqual(['Loading…']);
+  });
 });

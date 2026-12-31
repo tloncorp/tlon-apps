@@ -45,6 +45,9 @@ vi.mock('@tloncorp/shared/store', () => ({
 vi.mock('../../../features/botCommands/useBotCommandLists', () => ({
   useBotCommandList: () => null,
 }));
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValuesSource: () => null,
+}));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children?: React.ReactNode }) => (
     <>{children}</>

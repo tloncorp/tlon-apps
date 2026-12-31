@@ -40,6 +40,9 @@ const mocks = vi.hoisted(() => ({
   noop: vi.fn(),
 }));
 
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValues: () => undefined,
+}));
 vi.mock('@tloncorp/api', () => ({
   findBareChannelPaths: () => [],
   getCurrentUserId: () => '~zod',

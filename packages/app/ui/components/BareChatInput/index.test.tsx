@@ -36,6 +36,16 @@ const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
   jsonToInlines: vi.fn((_json: unknown) => []),
   sendDisabledRenders: [] as boolean[],
+  liveValues: undefined as unknown,
+  valueReads: [] as unknown[],
+}));
+
+// Stands in for the bot's live argument values, as read and cached.
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValues: (read: unknown) => {
+    mocks.valueReads.push(read);
+    return mocks.liveValues;
+  },
 }));
 
 vi.mock('@react-navigation/native', async () => ({
@@ -192,6 +202,8 @@ let frames: FrameRequestCallback[];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.liveValues = undefined;
+  mocks.valueReads = [];
   mocks.attachments = [];
   mocks.refRegex = /NEVER_A_REFERENCE/;
   mocks.channels = [];
@@ -911,6 +923,122 @@ describe('slash command arguments', () => {
     act(() => input().props.onChangeText(''));
     act(() => input().props.onChangeText('/model '));
     expect(argumentValues()).toEqual(['list', 'default']);
+  });
+
+  describe('live values', () => {
+    const liveManifest = {
+      agent: 'harness' as const,
+      commands: [
+        {
+          command: '/forget' as const,
+          title: 'Forget',
+          priority: 1,
+          args: [
+            {
+              type: 'word' as const,
+              help: 'name',
+              optional: false,
+              live: true,
+            },
+          ],
+        },
+      ],
+    };
+    const valuesSource = { bot: '~bus', address: 'dm/~zod' };
+    const argument = () => container().props.slashCommandArgument;
+
+    async function typing(text: string, completeArguments?: boolean) {
+      mocks.platform = 'ios';
+      await mount({
+        slashCommandManifest: liveManifest,
+        slashCommandValuesSource: valuesSource,
+        completeSlashCommandArguments: completeArguments,
+      });
+      act(() => input().props.onChangeText(text));
+    }
+
+    test('the argument at the cursor is read from the bot by its address', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ');
+      expect(mocks.valueReads.at(-1)).toEqual({
+        source: valuesSource,
+        argument: { names: ['forget'], index: 1 },
+        enabled: true,
+      });
+    });
+
+    test('a first read shows the loading row beside the declared ones', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ');
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(argument()).toMatchObject({
+        help: 'name',
+        candidates: [],
+        loading: true,
+      });
+    });
+
+    test('an answer adds the live rows', async () => {
+      mocks.liveValues = [
+        { type: 'word', value: 'launch-day', help: 'The launch is on' },
+        { type: 'word', value: 'lunch' },
+      ];
+      await typing('/forget la');
+      expect(argument()).toMatchObject({
+        loading: false,
+        candidates: [
+          { value: 'la', own: true },
+          {
+            value: 'launch-day',
+            kind: 'word',
+            description: 'The launch is on',
+            live: true,
+          },
+        ],
+        total: 2,
+      });
+    });
+
+    test('a cached list shows while it is read again, with no loading row', async () => {
+      mocks.liveValues = [{ type: 'word', value: 'launch-day' }];
+      await typing('/forget ');
+      expect(argument()).toMatchObject({
+        loading: false,
+        candidates: [{ value: 'launch-day', live: true }],
+        freeKind: 'word',
+      });
+    });
+
+    test('a failed read shows nothing extra', async () => {
+      mocks.liveValues = undefined;
+      await typing('/forget ');
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(argument()).toMatchObject({
+        help: 'name',
+        candidates: [],
+        freeKind: null,
+        loading: false,
+      });
+    });
+
+    test('with argument completion off, no argument popup and no read, but names still complete', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ', false);
+      expect(container().props.isSlashCommandModeActive).toBe(false);
+      expect(argument()).toBeNull();
+      expect(mocks.valueReads.at(-1)).toEqual({
+        source: valuesSource,
+        argument: null,
+        enabled: false,
+      });
+      act(() => input().props.onChangeText('/fo'));
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(
+        container().props.slashCommandOptions.map(
+          (option: { command: string }) => option.command
+        )
+      ).toEqual(['/forget']);
+    });
   });
 
   describe('web keys on a selected argument', () => {

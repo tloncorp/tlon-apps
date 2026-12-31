@@ -3,7 +3,7 @@ import {
   buildPublishedHarnessManifest,
   getStaticSlashCommandManifest,
 } from '@tloncorp/shared/domain';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import {
   applySlashCommandSelection,
@@ -11,6 +11,10 @@ import {
   getActiveCommandLength,
   rankSlashCommands,
 } from './useSlashCommands';
+
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValues: () => undefined,
+}));
 
 const openclaw = getStaticSlashCommandManifest('openclaw').commands;
 const hermes = getStaticSlashCommandManifest('hermes').commands;

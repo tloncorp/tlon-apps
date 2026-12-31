@@ -9,6 +9,11 @@ import {
 } from '@tloncorp/shared/domain';
 import { useCallback, useMemo, useState } from 'react';
 
+import {
+  type BotCommandValuesSource,
+  useBotCommandValues,
+} from '../../../features/botCommands/useBotCommandValues';
+
 export type {
   SlashCommandArgumentCandidate,
   SlashCommandArgumentCompletion,
@@ -175,8 +180,15 @@ interface SlashCommandInput {
 
 export function useSlashCommands({
   manifest,
+  completeArguments = true,
+  valuesSource = null,
 }: {
   manifest?: SlashCommandManifest | null;
+  // Off, no argument is completed and no live value is read; command names
+  // still are.
+  completeArguments?: boolean;
+  // Where the values of a live argument are read from, if anywhere.
+  valuesSource?: BotCommandValuesSource | null;
 }) {
   const commands = manifest?.commands ?? EMPTY_COMMANDS;
   // The text and cursor the popup follows; null while it is closed.
@@ -191,16 +203,36 @@ export function useSlashCommands({
   );
 
   // Past a command's name, its declared arguments, if it has any.
-  const argumentCompletion = useMemo(
+  const declaredCompletion = useMemo(
     () =>
-      input && !nameState?.isActive
+      completeArguments && input && !nameState?.isActive
         ? completeSlashCommandArgument(
             input.text,
             input.cursorPosition ?? input.text.length,
             commands
           )
         : null,
-    [input, nameState, commands]
+    [completeArguments, input, nameState, commands]
+  );
+
+  const liveValues = useBotCommandValues({
+    source: valuesSource,
+    argument: declaredCompletion?.live ?? null,
+    enabled: completeArguments,
+  });
+
+  // With the bot's values for a live argument, or the read for them.
+  const argumentCompletion = useMemo(
+    () =>
+      input && declaredCompletion?.live && liveValues
+        ? completeSlashCommandArgument(
+            input.text,
+            input.cursorPosition ?? input.text.length,
+            commands,
+            liveValues
+          )
+        : declaredCompletion,
+    [input, declaredCompletion, liveValues, commands]
   );
 
   const argumentHint = useMemo(
@@ -229,12 +261,13 @@ export function useSlashCommands({
   const hasSlashCommandCandidates =
     rankedSlashCommands.length > 0 ||
     (argumentCompletion?.candidates.length ?? 0) > 0;
-  // An argument with nothing to pick still shows its help, or the kind of
-  // word the user may write.
+  // An argument with nothing to pick still shows its help, the kind of word
+  // the user may write, or that its values are being read.
   const isSlashCommandPopupVisible =
     hasSlashCommandCandidates ||
     !!argumentCompletion?.help ||
-    !!argumentCompletion?.freeKind;
+    !!argumentCompletion?.freeKind ||
+    !!argumentCompletion?.loading;
 
   const resetSlashCommandMode = useCallback(() => {
     setInput(null);

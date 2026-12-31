@@ -52,7 +52,8 @@ function InputSlashCommandPopupInternal(
   const hasContent = shownArgument
     ? shownArgument.candidates.length > 0 ||
       !!shownArgument.help ||
-      !!shownArgument.freeKind
+      !!shownArgument.freeKind ||
+      shownArgument.loading
     : options.length > 0;
   if (!isSlashCommandModeActive || !hasContent) {
     return null;

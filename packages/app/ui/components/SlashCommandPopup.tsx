@@ -206,6 +206,24 @@ function SlashCommandFreeKindItem({ kind }: { kind: SlashCommandFreeKind }) {
   );
 }
 
+// Stands where the bot's values will be while they are first read. It
+// cannot be selected.
+function SlashCommandLoadingItem() {
+  return (
+    <ListItem
+      alignItems="center"
+      justifyContent="flex-start"
+      paddingRight="$3xl"
+      padding="$s"
+      testID="SlashCommandLoading"
+    >
+      <ListItem.MainContent>
+        <ListItem.Title color="$tertiaryText">Loading…</ListItem.Title>
+      </ListItem.MainContent>
+    </ListItem>
+  );
+}
+
 function argumentCount(argument: SlashCommandArgumentCompletion): string {
   const shown = argument.candidates.length;
   if (argument.total === 0) return '';
@@ -250,7 +268,11 @@ function SlashCommandArgumentList({
   onPress: (candidate: SlashCommandArgumentCandidate) => void;
 }) {
   const scrolledToEnd = useScrolledToEnd();
-  if (argument.candidates.length === 0 && !argument.freeKind) {
+  if (
+    argument.candidates.length === 0 &&
+    !argument.freeKind &&
+    !argument.loading
+  ) {
     return null;
   }
 
@@ -263,10 +285,13 @@ function SlashCommandArgumentList({
       {argument.freeKind ? (
         <SlashCommandFreeKindItem kind={argument.freeKind} />
       ) : null}
+      {/* Live values land here, beyond the declared rows, so the rows
+          nearest the input stay where they are. */}
+      {argument.loading ? <SlashCommandLoadingItem /> : null}
       {argument.candidates
         .map((candidate, index) => (
           <SlashCommandArgumentItem
-            key={`${candidate.own ? 'own' : 'fixed'} ${candidate.value}`}
+            key={`${candidate.own ? 'own' : candidate.live ? 'live' : 'fixed'} ${candidate.value}`}
             selected={index === selectedIndex && Platform.OS === 'web'}
             candidate={candidate}
             onPress={onPress}
@@ -347,14 +372,22 @@ function SlashCommandPopupInternal(
 ) {
   const subSet = useMemo(() => (argument ? [] : options), [argument, options]);
   const rowCount = argument ? argument.candidates.length : subSet.length;
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [chosenIndex, setSelectedIndex] = useState(0);
+  // A refreshed answer may bring fewer live rows than were chosen among.
+  const selectedIndex = Math.min(chosenIndex, Math.max(rowCount - 1, 0));
 
   // Reset selection when the visible options change — keyed on the command
   // identities, not the length, so a same-length filter change still resets.
+  // Live values add rows beyond the rest, so their landing keeps the
+  // selection where it is.
   const subSetKey = useMemo(
     () =>
       argument
-        ? `${argument.start} ${argument.candidates.map((c) => c.value).join(' ')}`
+        ? [
+            argument.start,
+            argument.query,
+            ...argument.candidates.filter((c) => !c.live).map((c) => c.value),
+          ].join(' ')
         : subSet.map((o) => o.command).join(' '),
     [argument, subSet]
   );
@@ -370,14 +403,12 @@ function SlashCommandPopupInternal(
     handleSlashCommandKey(key) {
       switch (key) {
         case 'ArrowUp':
-          setSelectedIndex((prevIndex) =>
-            prevIndex < rowCount - 1 ? prevIndex + 1 : prevIndex
+          setSelectedIndex(
+            Math.min(selectedIndex + 1, Math.max(rowCount - 1, 0))
           );
           break;
         case 'ArrowDown':
-          setSelectedIndex((prevIndex) =>
-            prevIndex > 0 ? prevIndex - 1 : prevIndex
-          );
+          setSelectedIndex(Math.max(selectedIndex - 1, 0));
           break;
         case 'Enter':
           if (argument) {

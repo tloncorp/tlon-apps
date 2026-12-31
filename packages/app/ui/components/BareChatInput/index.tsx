@@ -340,6 +340,8 @@ function BareChatInput(
     showWayfindingTooltip,
     showBotMentionTooltip,
     slashCommandManifest,
+    completeSlashCommandArguments,
+    slashCommandValuesSource,
     beforeSend,
     sendPostFromDraft,
     modelTrigger,
@@ -488,7 +490,11 @@ function BareChatInput(
     handleSelectSlashCommandArgument,
     handleSlashCommandEscape,
     resetSlashCommandMode,
-  } = useSlashCommands({ manifest: slashCommandManifest });
+  } = useSlashCommands({
+    manifest: slashCommandManifest,
+    completeArguments: completeSlashCommandArguments,
+    valuesSource: slashCommandValuesSource,
+  });
   const maxInputHeight = useMaxInputHeight(maxInputHeightBasic);
   const inputLineHeight = Math.ceil(getFontSize('$m') * 1.2);
   const inputPadding = getTokenValue('$l', 'space');

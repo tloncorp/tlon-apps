@@ -17,6 +17,7 @@ import {
   useTheme,
 } from 'tamagui';
 
+import type { BotCommandValuesSource } from '../../../features/botCommands/useBotCommandValues';
 import { useAttachmentContext } from '../../contexts/attachment';
 import { useConversationScrollToBottomControl } from '../../contexts/scroll';
 import { MentionOption } from '../BareChatInput/useMentions';
@@ -74,6 +75,11 @@ export interface MessageInputProps {
   // When present, the input offers bot slash commands. Consumers that omit it
   // (e.g. threads via PostScreenView) get no slash commands.
   slashCommandManifest?: SlashCommandManifest | null;
+  // Off, a command's arguments are not completed; its name still is.
+  // Defaults to on.
+  completeSlashCommandArguments?: boolean;
+  // Where the values of a command's live arguments are read from.
+  slashCommandValuesSource?: BotCommandValuesSource | null;
   beforeSend?: ReactNode;
   // A bot chat's model, as a caption under the text. Hidden while editing.
   modelTrigger?: ComposerModelTriggerConfig;
