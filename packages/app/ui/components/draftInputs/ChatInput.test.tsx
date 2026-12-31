@@ -11,6 +11,7 @@ import { ChatInput } from './ChatInput';
 const mocks = vi.hoisted(() => ({
   composers: [] as Record<string, unknown>[],
   model: null as unknown,
+  completionsDisabled: undefined as boolean | undefined,
 }));
 
 // Everything from the composer's own feed hook down is real but the bot's
@@ -41,6 +42,9 @@ vi.mock('@tloncorp/shared/store', () => ({
   useShowChatInputWayfinding: () => false,
   useShowBotMentionWayfinding: () => false,
   useBotSlashCommandManifest: () => null,
+  useBotCommandCompletionsDisabled: () => ({
+    data: mocks.completionsDisabled,
+  }),
 }));
 vi.mock('../../../features/botCommands/useBotCommandLists', () => ({
   useBotCommandList: () => null,
@@ -71,6 +75,7 @@ afterEach(() => {
   renderer = null;
   mocks.composers.length = 0;
   mocks.model = null;
+  mocks.completionsDisabled = undefined;
 });
 
 function mount() {
@@ -114,3 +119,16 @@ it('gives the composer the model trigger in the owner’s DM with their bot', ()
 it('gives it none where the bot has no published model', () => {
   expect(mount().modelTrigger).toBeUndefined();
 });
+
+// Settings not yet read count as on, the setting's default.
+it.each([
+  [undefined, true],
+  [false, true],
+  [true, false],
+])(
+  'with the completions setting disabled=%s, completes arguments: %s',
+  (disabled, expected) => {
+    mocks.completionsDisabled = disabled;
+    expect(mount().completeSlashCommandArguments).toBe(expected);
+  }
+);

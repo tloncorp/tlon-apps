@@ -41,6 +41,8 @@ export function ChatInput({
     publishedCommands
   );
   const slashCommandValuesSource = useBotCommandValuesSource(channel);
+  const { data: completionsDisabled } =
+    store.useBotCommandCompletionsDisabled();
   const botModel = useBotModelTrigger(channel);
 
   return (
@@ -72,6 +74,7 @@ export function ChatInput({
         showBotMentionTooltip={showBotMentionTooltip}
         slashCommandManifest={slashCommandManifest}
         slashCommandValuesSource={slashCommandValuesSource}
+        completeSlashCommandArguments={!completionsDisabled}
         beforeSend={
           isWeb && !isWindowNarrow && channel.type === 'dm' ? (
             <DmContextGauge key={channel.id} channelId={channel.id} />
