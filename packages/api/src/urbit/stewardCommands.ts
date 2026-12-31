@@ -13,11 +13,16 @@ export type StewardCommandArgType =
   | { fork: StewardCommandArgType[] }
   | { cmd: StewardSubcommand[] };
 
-/** One declared argument; `help` says what it is in a few words. */
+/**
+ * One declared argument; `help` says what it is in a few words. A `live`
+ * argument also takes values only the bot knows, read from it on demand; a
+ * bot that predates live values sends no key.
+ */
 export interface StewardCommandArg {
   type: StewardCommandArgType;
   help: string;
   optional: boolean;
+  live?: boolean;
 }
 
 /**
@@ -55,3 +60,23 @@ export type StewardCommandLists = Record<string, StewardCommand[]>;
 export type StewardCommandsUpdate =
   | { set: { ship: string; commands: StewardCommand[] } }
   | { gone: { ship: string } };
+
+/**
+ * One value a bot offers for a live argument, typed as the argument it
+ * fills: a `numb` is a number, a `ship` has its sig. A bot may send a type
+ * this client does not know. `help` is left out when empty.
+ */
+export interface StewardCompletionValue {
+  type: 'word' | 'numb' | 'ship' | 'line';
+  value: string | number;
+  help?: string;
+}
+
+/**
+ * The bot's values for one live argument, or why there are none:
+ * `unavailable` when the bot did not answer, `invalid` when its answer was
+ * too large to pass on.
+ */
+export type StewardCommandsAnswer =
+  | { values: StewardCompletionValue[] }
+  | { error: 'unavailable' | 'invalid' };
