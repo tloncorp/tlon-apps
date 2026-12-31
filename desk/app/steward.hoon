@@ -40,11 +40,11 @@
       models=state:v1:sm
   ==
 ::  Persisted shapes used only by +on-load migrations. state-8 is the shape
-::  before commands carried their arguments, state-7 the shape before the
-::  models module, state-6 the shape before the commands mirror, state-4
-::  the shape before the prompt-file projection; commands-8 is the
-::  commands slice before .args, gateway-1 has the notification latch and
-::  interaction timestamp, and gateway-0 omits them.
+::  before commands carried their arguments and weight, state-7 the shape
+::  before the models module, state-6 the shape before the commands mirror,
+::  state-4 the shape before the prompt-file projection; commands-8 is the
+::  commands slice before .args and .weight, gateway-1 has the notification
+::  latch and interaction timestamp, and gateway-0 omits them.
 ::
 +$  state-8
   $:  %8
@@ -4166,8 +4166,9 @@
     ?.  (~(has by wex.bowl) [wire who %steward])  cor
     (emit %pass wire %agent [who %steward] %leave ~)
   ::
-  ::  an untrusted bot's answer would be refused, so its readers are let
-  ::  go at once
+  ::  +co-handle-read-sign does not check trust, so leaving the watch is
+  ::  what keeps an untrusted bot's answer from its readers, who are
+  ::  answered %unavailable at once
   ::
   ++  co-close-reads
     |=  bot=ship
