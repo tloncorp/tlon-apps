@@ -508,12 +508,12 @@
 ::
 ++  test-subcommand
   =/  inner=(list command-entry:c)
-    ~[[%in 'in' ~[[%word 'w' &]]]]
+    ~[[%in 'in' 0 ~[[%word 'w' &]]]]
   =/  subs=(list command-entry:c)
-    :~  [%go 'go' ~]
-        [%put 'put' ~[[%numb 'n' |]]]
-        [%gone 'gone' ~]
-        [%outer 'outer' ~[[cmd+inner 'inner' &]]]
+    :~  [%go 'go' 0 ~]
+        [%put 'put' 0 ~[[%numb 'n' |]]]
+        [%gone 'gone' 0 ~]
+        [%outer 'outer' 0 ~[[cmd+inner 'inner' &]]]
     ==
   =/  sub=(list command-arg-entry:c)  ~[[cmd+subs 'sub' |]]
   ;:  weld

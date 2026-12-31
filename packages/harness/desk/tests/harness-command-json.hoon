@@ -38,7 +38,7 @@
               ] },
               "help": "h", "optional": true } ]
           '''
-    !>((one cmd+~[[%go 'Go' ~] [%set 'Set it' ~[[%word 'value' |]]]]))
+    !>((one cmd+~[[%go 'Go' 0 ~] [%set 'Set it' 0 ~[[%word 'value' |]]]]))
   ==
 ::
 ++  test-no-arguments-encode-as-an-empty-array
@@ -69,7 +69,7 @@
 ::
 ++  test-the-hint-summarises-many-subcommands
   =/  many=(list command-entry:c)
-    (turn (gulf 1 5) |=(i=@ud [(cat 3 's' (crip (a-co:co i))) 'S' ~]))
+    (turn (gulf 1 5) |=(i=@ud [(cat 3 's' (crip (a-co:co i))) 'S' 0 ~]))
   ;:  weld
     (expect-eq !>('[action]') !>((hint:cj ~[[fork+~[cmd+many %word] 'action' &]])))
     %+  expect-eq  !>('<s1|s2|s3|s4>')

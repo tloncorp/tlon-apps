@@ -3,12 +3,14 @@
     "name": "help",
     "description": "List conversation commands",
     "ownerOnly": false,
+    "weight": 7,
     "args": []
   },
   {
     "name": "status",
     "description": "Show model, tool grants and token usage",
     "ownerOnly": false,
+    "weight": 6,
     "args": []
   },
   {
@@ -16,6 +18,7 @@
     "description": "Show or change model and provider",
     "hint": "[list|default [all [confirm]]|model or provider/model]",
     "ownerOnly": false,
+    "weight": 5,
     "args": [
       {
         "type": {
@@ -67,6 +70,7 @@
     "description": "List connected providers or a provider's models",
     "hint": "[provider] [all|page]",
     "ownerOnly": true,
+    "weight": 4,
     "args": [
       {
         "type": "word",
@@ -92,6 +96,7 @@
     "description": "Show or set zero data retention routing",
     "hint": "[on|off]",
     "ownerOnly": false,
+    "weight": 0,
     "args": [
       {
         "type": {
@@ -114,6 +119,7 @@
     "description": "Inspect or change the working window",
     "hint": "[long|default]",
     "ownerOnly": false,
+    "weight": 3,
     "args": [
       {
         "type": {
@@ -135,12 +141,14 @@
     "name": "compact",
     "description": "Summarize older exchanges using the current provider",
     "ownerOnly": true,
+    "weight": 2,
     "args": []
   },
   {
     "name": "new",
     "description": "Start a fresh session; settings and history are kept",
     "ownerOnly": true,
+    "weight": 1,
     "args": []
   },
   {
@@ -148,6 +156,7 @@
     "description": "Inspect or control shared memory",
     "hint": "[on|off|switch or query]",
     "ownerOnly": false,
+    "weight": 0,
     "args": [
       {
         "type": {
@@ -171,6 +180,7 @@
     "description": "Save or replace a shared memory",
     "hint": "<name> <text>",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "word",
@@ -189,6 +199,7 @@
     "description": "Forget a memory without erasing source history",
     "hint": "<name>",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "word",
@@ -202,6 +213,7 @@
     "description": "Read work or prepare a human-confirmed change",
     "hint": "[action] [JSON for a Workspace action]",
     "ownerOnly": false,
+    "weight": 0,
     "args": [
       {
         "type": {
@@ -437,6 +449,7 @@
     "description": "Show or set unprompted messages in your DM",
     "hint": "[on|off]",
     "ownerOnly": false,
+    "weight": 0,
     "args": [
       {
         "type": {
@@ -458,18 +471,21 @@
     "name": "stop",
     "description": "Cancel current and queued work",
     "ownerOnly": false,
+    "weight": 0,
     "args": []
   },
   {
     "name": "pending",
     "description": "List the open requests and their ids",
     "ownerOnly": true,
+    "weight": 0,
     "args": []
   },
   {
     "name": "banned",
     "description": "List blocked ships",
     "ownerOnly": true,
+    "weight": 0,
     "args": []
   },
   {
@@ -477,6 +493,7 @@
     "description": "Approve a request, giving access where the ship asked",
     "hint": "[request id] [button token]",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "word",
@@ -495,6 +512,7 @@
     "description": "Decline a request; the ship may ask again",
     "hint": "[request id] [button token]",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "word",
@@ -513,6 +531,7 @@
     "description": "Decline a request and block the ship that sent it",
     "hint": "[request id] [button token]",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "word",
@@ -531,6 +550,7 @@
     "description": "Unblock a ship",
     "hint": "<ship>",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "ship",
@@ -544,6 +564,7 @@
     "description": "Take back a ship's access in one place, dm or a channel",
     "hint": "<ship> [dm|dm or channel nest]",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": "ship",
@@ -569,6 +590,7 @@
     "description": "Show or set whether the owner is heard without a mention",
     "hint": "<all|channel nest> [on|off]",
     "ownerOnly": true,
+    "weight": 0,
     "args": [
       {
         "type": {

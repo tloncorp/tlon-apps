@@ -15,6 +15,7 @@
       (hint:cj args.entry)
       (owner-only name.entry)
       (args:cj args.entry)
+      weight.entry
   ==
 ::  The Tlon hand's commands are all the owner's. A runtime command is the
 ::  owner's when every form of it is, as +owner-only in harness-command says.

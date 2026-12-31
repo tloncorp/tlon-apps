@@ -30,11 +30,13 @@
 ::
 ::    .name: without the leading slash
 ::    .help: what it does, in one line
+::    .weight: its priority in a listing: a heavier one is listed earlier
 ::    .args: its arguments in order, which run to the end of the message
 ::
 +$  command-entry
   $:  name=@tas
       help=@t
+      weight=@ud
       args=(list command-arg-entry)
   ==
 ::  $command-arg: one argument as read from a message, tagged as its
@@ -138,37 +140,37 @@
 ::
 ++  model-commands
   ^-  (list command-entry)
-  :~  :+  %default  'Follow the default model, including later changes'
+  :~  :^  %default  'Follow the default model, including later changes'  0
       ~[[cmd+model-default-commands 'every conversation' &]]
   ==
 ++  model-default-commands
   ^-  (list command-entry)
-  :~  :+  %all  'Preview putting every conversation back on the default'
+  :~  :^  %all  'Preview putting every conversation back on the default'  0
       ~[[tell+'confirm' 'apply it' &]]
   ==
 ::  +work-commands: the actions of /work, each with the text it takes
 ::
 ++  work-commands
   ^-  (list command-entry)
-  :~  [%help 'Explain the work commands' ~[[%line 'topic' &]]]
-      [%projects 'List projects' ~[[%line 'all, or a JSON filter' &]]]
-      [%project 'Open a project' ~[[%line 'project' &]]]
-      [%tasks 'List tasks' ~[[%line 'all, or a JSON filter' &]]]
-      [%task 'Open a task' ~[[%line 'task' &]]]
-      [%proposals 'List drafts waiting for review' ~[[%line 'JSON filter' &]]]
-      [%proposal 'Open a draft' ~[[%line 'draft' &]]]
-      [%artifact 'Read a saved document' ~[[%line 'document' &]]]
-      [%project-new 'Create a project' ~[[%line 'title' &]]]
-      [%task-new 'Create a task' ~[[%line 'title' &]]]
-      [%task-send 'Prepare sending a task\'s result here' ~[[%line 'task' &]]]
-      [%finish 'Mark a task complete' ~[[%line 'task' &]]]
-      [%more 'Show a task\'s other actions' ~[[%line 'task' &]]]
-      [%accept 'Accept a draft' ~[[%line 'draft' &]]]
-      [%decline 'Decline a draft' ~[[%line 'draft' &]]]
-      [%result 'Show a prepared change or its receipt' ~[[%line 'request' &]]]
-      [%confirm 'Carry out a prepared change' ~[[%line 'request' &]]]
-      [%reject 'Cancel a prepared change' ~[[%line 'request' &]]]
-      [%details 'Show a prepared change in full' ~[[%line 'request' &]]]
+  :~  [%help 'Explain the work commands' 0 ~[[%line 'topic' &]]]
+      [%projects 'List projects' 0 ~[[%line 'all, or a JSON filter' &]]]
+      [%project 'Open a project' 0 ~[[%line 'project' &]]]
+      [%tasks 'List tasks' 0 ~[[%line 'all, or a JSON filter' &]]]
+      [%task 'Open a task' 0 ~[[%line 'task' &]]]
+      [%proposals 'List drafts waiting for review' 0 ~[[%line 'JSON filter' &]]]
+      [%proposal 'Open a draft' 0 ~[[%line 'draft' &]]]
+      [%artifact 'Read a saved document' 0 ~[[%line 'document' &]]]
+      [%project-new 'Create a project' 0 ~[[%line 'title' &]]]
+      [%task-new 'Create a task' 0 ~[[%line 'title' &]]]
+      [%task-send 'Prepare sending a task\'s result here' 0 ~[[%line 'task' &]]]
+      [%finish 'Mark a task complete' 0 ~[[%line 'task' &]]]
+      [%more 'Show a task\'s other actions' 0 ~[[%line 'task' &]]]
+      [%accept 'Accept a draft' 0 ~[[%line 'draft' &]]]
+      [%decline 'Decline a draft' 0 ~[[%line 'draft' &]]]
+      [%result 'Show a prepared change or its receipt' 0 ~[[%line 'request' &]]]
+      [%confirm 'Carry out a prepared change' 0 ~[[%line 'request' &]]]
+      [%reject 'Cancel a prepared change' 0 ~[[%line 'request' &]]]
+      [%details 'Show a prepared change in full' 0 ~[[%line 'request' &]]]
   ==
 ::  +commands: every declared command: the head's, then the tlon hand's
 ::
@@ -179,92 +181,93 @@
 ::
 ++  head-commands
   ^-  (list command-entry)
-  :~  [%help 'List conversation commands' ~]
+  :~  [%help 'List conversation commands' 7 ~]
     ::
-      [%status 'Show model, tool grants and token usage' ~]
+      [%status 'Show model, tool grants and token usage' 6 ~]
     ::
-      :+  %model  'Show or change model and provider'
+      :^  %model  'Show or change model and provider'  5
       :~  :+  fork+~[tell+'list' cmd+model-commands %word]
             'model or provider/model'
           &
       ==
     ::
-      :+  %models  'List connected providers or a provider\'s models'
+      :^  %models  'List connected providers or a provider\'s models'  4
       :~  [%word 'provider' &]
           [fork+~[tell+'all' %numb] 'page' &]
       ==
     ::
-      :+  %zdr  'Show or set zero data retention routing'
+      :^  %zdr  'Show or set zero data retention routing'  0
       :~  [fork+~[tell+'on' tell+'off'] 'switch' &]
       ==
     ::
-      :+  %context  'Inspect or change the working window'
+      :^  %context  'Inspect or change the working window'  3
       :~  [fork+~[tell+'long' tell+'default'] 'window' &]
       ==
     ::
-      [%compact 'Summarize older exchanges using the current provider' ~]
+      [%compact 'Summarize older exchanges using the current provider' 2 ~]
     ::
-      [%new 'Start a fresh session; settings and history are kept' ~]
+      [%new 'Start a fresh session; settings and history are kept' 1 ~]
     ::
-      :+  %memory  'Inspect or control shared memory'
+      :^  %memory  'Inspect or control shared memory'  0
       :~  [fork+~[tell+'on' tell+'off' %line] 'switch or query' &]
       ==
     ::
-      :+  %remember  'Save or replace a shared memory'
+      :^  %remember  'Save or replace a shared memory'  0
       :~  [%word 'name' |]
           [%line 'text' |]
       ==
     ::
-      :+  %forget  'Forget a memory without erasing source history'
+      :^  %forget  'Forget a memory without erasing source history'  0
       :~  [%word 'name' |]
       ==
     ::
-      :+  %work  'Read work or prepare a human-confirmed change'
+      :^  %work  'Read work or prepare a human-confirmed change'  0
       :~  [fork+~[cmd+work-commands %word] 'action' &]
           [%line 'JSON for a Workspace action' &]
       ==
     ::
-      :+  %proactive  'Show or set unprompted messages in your DM'
+      :^  %proactive  'Show or set unprompted messages in your DM'  0
       :~  [fork+~[tell+'on' tell+'off'] 'switch' &]
       ==
     ::
-      [%stop 'Cancel current and queued work' ~]
+      [%stop 'Cancel current and queued work' 0 ~]
   ==
 ::  +hand-commands: the commands the tlon hand carries out, in the owner's
 ::  dm with the bot
 ::
 ++  hand-commands
   ^-  (list command-entry)
-  :~  [%pending 'List the open requests and their ids' ~]
+  :~  [%pending 'List the open requests and their ids' 0 ~]
     ::
-      [%banned 'List blocked ships' ~]
+      [%banned 'List blocked ships' 0 ~]
     ::
-      :+  %allow  'Approve a request, giving access where the ship asked'
+      :^  %allow  'Approve a request, giving access where the ship asked'  0
       :~  [%word 'request id' &]
           [%word 'button token' &]
       ==
     ::
-      :+  %reject  'Decline a request; the ship may ask again'
+      :^  %reject  'Decline a request; the ship may ask again'  0
       :~  [%word 'request id' &]
           [%word 'button token' &]
       ==
     ::
-      :+  %ban  'Decline a request and block the ship that sent it'
+      :^  %ban  'Decline a request and block the ship that sent it'  0
       :~  [%word 'request id' &]
           [%word 'button token' &]
       ==
     ::
-      :+  %unban  'Unblock a ship'
+      :^  %unban  'Unblock a ship'  0
       :~  [%ship 'ship' |]
       ==
     ::
-      :+  %revoke  'Take back a ship\'s access in one place, dm or a channel'
+      :^  %revoke  'Take back a ship\'s access in one place, dm or a channel'  0
       :~  [%ship 'ship' |]
           [fork+~[tell+'dm' %word] 'dm or channel nest' &]
       ==
     ::
-      :+  %owner-listen
-        'Show or set whether the owner is heard without a mention'
+      :^    %owner-listen
+          'Show or set whether the owner is heard without a mention'
+        0
       :~  [fork+~[tell+'all' %word] 'channel nest' |]
           [fork+~[tell+'on' tell+'off'] 'switch' &]
       ==

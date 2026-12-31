@@ -17,6 +17,7 @@
         ['description' s+description.command]
         ['ownerOnly' b+owner-only.command]
         ['args' args.command]
+        ['weight' (numb:enjs:format weight.command)]
     ==
   ?:  =('' hint.command)  fields
   [['hint' s+hint.command] fields]
