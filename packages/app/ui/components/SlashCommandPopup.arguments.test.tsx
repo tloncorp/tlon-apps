@@ -97,7 +97,7 @@ const text = (node: { props: { children?: unknown } }): string =>
 const titles = () =>
   renderer.root.findAllByType('Title' as React.ElementType).map(text);
 
-test('shows the help, the count and the candidates bottom-up with the typed part bold', () => {
+test('shows the help, the count and the candidates in order with the typed part bold', () => {
   render(work);
   const header = renderer.root.findByProps({
     testID: 'SlashCommandArgumentHeader',
@@ -106,12 +106,12 @@ test('shows the help, the count and the candidates bottom-up with the typed part
     'action',
     '2 of 19',
   ]);
-  expect(titles()).toEqual(['task', 'tasks']);
+  expect(titles()).toEqual(['tasks', 'task']);
   expect(
     renderer.root
       .findAllByType('Subtitle' as React.ElementType)
       .map((node) => node.props.children)
-  ).toEqual(['Open a task', 'List tasks']);
+  ).toEqual(['List tasks', 'Open a task']);
   expect(
     renderer.root
       .findAllByType('Icon' as React.ElementType)
@@ -119,15 +119,15 @@ test('shows the help, the count and the candidates bottom-up with the typed part
   ).toEqual(['Prompt', 'Prompt']);
 });
 
-test('ArrowUp moves away from the input to the next-best candidate', () => {
+test('ArrowDown moves to the next-best candidate', () => {
   const onPressArgument = vi.fn();
   const ref = render(work, onPressArgument);
   expect(ref.current?.selectedArgument()).toBe(work.candidates[0]);
-  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
-  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
   expect(ref.current?.selectedArgument()).toBe(work.candidates[1]);
-  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
-  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
   act(() => ref.current?.handleSlashCommandKey('Enter'));
   expect(onPressArgument).toHaveBeenCalledWith(work.candidates[0]);
 });
@@ -150,7 +150,7 @@ test("the user's own word is offered to send as typed", () => {
   ).not.toHaveLength(0);
 });
 
-test('a named free kind is the top row, dashed, and the keys skip it', () => {
+test('a named free kind is the last row, dashed, and the keys skip it', () => {
   const onPressArgument = vi.fn();
   const ref = render(
     {
@@ -162,19 +162,19 @@ test('a named free kind is the top row, dashed, and the keys skip it', () => {
     },
     onPressArgument
   );
-  expect(titles()).toEqual(['number', 'all']);
+  expect(titles()).toEqual(['all', 'number']);
   expect(
     renderer.root.findAllByProps({ testID: 'SlashCommandKind-numb' })
   ).not.toHaveLength(0);
   expect(
-    renderer.root.findAllByType('Icon' as React.ElementType)[0].props.type
+    renderer.root.findAllByType('Icon' as React.ElementType).at(-1)?.props.type
   ).toBe('Radio');
   expect(
     renderer.root
       .findAllByType('Subtitle' as React.ElementType)
       .map((node) => node.props.children)
   ).toEqual(['Or type a number']);
-  act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+  act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
   act(() => ref.current?.handleSlashCommandKey('Enter'));
   expect(onPressArgument).toHaveBeenCalledWith({
     value: 'all',
@@ -232,19 +232,19 @@ describe('live values', () => {
   // The free kind's row is titled by its kind, `word`.
   const rows = titles;
 
-  test('a first read shows one loading row under the free kind, which the keys skip', () => {
+  test('a first read shows one loading row above the free kind, which the keys skip', () => {
     const onPressArgument = vi.fn();
     const ref = render(models, onPressArgument);
-    expect(rows()).toEqual(['word', 'Loading…', 'default', 'list']);
-    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
-    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    expect(rows()).toEqual(['list', 'default', 'Loading…', 'word']);
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
     act(() => ref.current?.handleSlashCommandKey('Enter'));
     expect(onPressArgument).toHaveBeenCalledWith(models.candidates[1]);
   });
 
-  test('the answer lands beyond the declared rows and keeps the selection', () => {
+  test('the answer lands after the declared rows and keeps the selection', () => {
     const ref = render(models);
-    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
     expect(ref.current?.selectedArgument()).toBe(models.candidates[1]);
     act(() => {
       renderer.update(
@@ -258,9 +258,9 @@ describe('live values', () => {
         />
       );
     });
-    expect(rows()).toEqual(['word', 'gpt-6', 'default', 'list']);
+    expect(rows()).toEqual(['list', 'default', 'gpt-6', 'word']);
     expect(ref.current?.selectedArgument()).toBe(answered.candidates[1]);
-    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
     expect(ref.current?.selectedArgument()).toBe(answered.candidates[2]);
     const header = renderer.root.findByProps({
       testID: 'SlashCommandArgumentHeader',

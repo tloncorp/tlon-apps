@@ -8,14 +8,13 @@ import type {
 import { Icon, type IconType, Pressable, Text } from '@tloncorp/ui';
 import React, {
   PropsWithRef,
-  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { Platform, ScrollView, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import { type TamaguiElement, View, XStack, getTokenValue } from 'tamagui';
 
 import { ContactList } from './ContactList';
@@ -34,16 +33,6 @@ export type SlashCommandPopupRef =
 // The rows that fit without scrolling. With nothing typed after the slash, a
 // divider sets them apart from the rest of the list.
 const HEAD_ROWS = Platform.OS === 'web' ? 7 : 4;
-
-// The popup sits above the composer, so both lists run bottom-up: the best
-// row is drawn last, next to the input, and the list opens scrolled to it.
-function useScrolledToEnd() {
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const onContentSizeChange = useCallback(() => {
-    scrollRef.current?.scrollToEnd({ animated: false });
-  }, []);
-  return { ref: scrollRef, onContentSizeChange };
-}
 
 // Arrow keys move the selection past the rows in view; keep it visible.
 // A row is only ever selected on web, where it is a DOM element.
@@ -267,7 +256,6 @@ function SlashCommandArgumentList({
   selectedIndex: number;
   onPress: (candidate: SlashCommandArgumentCandidate) => void;
 }) {
-  const scrolledToEnd = useScrolledToEnd();
   if (
     argument.candidates.length === 0 &&
     !argument.freeKind &&
@@ -278,26 +266,23 @@ function SlashCommandArgumentList({
 
   return (
     <ScrollView
-      {...scrolledToEnd}
       style={{ maxHeight: ARGUMENT_LIST_MAX_HEIGHT }}
       keyboardShouldPersistTaps="handled"
     >
+      {argument.candidates.map((candidate, index) => (
+        <SlashCommandArgumentItem
+          key={`${candidate.own ? 'own' : candidate.live ? 'live' : 'fixed'} ${candidate.value}`}
+          selected={index === selectedIndex && Platform.OS === 'web'}
+          candidate={candidate}
+          onPress={onPress}
+        />
+      ))}
+      {/* Live values land here, after the declared rows, so those stay
+          where they are. */}
+      {argument.loading ? <SlashCommandLoadingItem /> : null}
       {argument.freeKind ? (
         <SlashCommandFreeKindItem kind={argument.freeKind} />
       ) : null}
-      {/* Live values land here, beyond the declared rows, so the rows
-          nearest the input stay where they are. */}
-      {argument.loading ? <SlashCommandLoadingItem /> : null}
-      {argument.candidates
-        .map((candidate, index) => (
-          <SlashCommandArgumentItem
-            key={`${candidate.own ? 'own' : candidate.live ? 'live' : 'fixed'} ${candidate.value}`}
-            selected={index === selectedIndex && Platform.OS === 'web'}
-            candidate={candidate}
-            onPress={onPress}
-          />
-        ))
-        .reverse()}
     </ScrollView>
   );
 }
@@ -322,32 +307,28 @@ function SlashCommandNameList({
   selectedIndex: number;
   onPress: (option: SlashCommandOption) => void;
 }) {
-  const scrolledToEnd = useScrolledToEnd();
   return (
     <ScrollView
-      {...scrolledToEnd}
       style={{ maxHeight: nameListMaxHeight() }}
       keyboardShouldPersistTaps="handled"
     >
-      {options
-        .map((option, index) => (
-          <React.Fragment key={option.command}>
-            <SlashCommandOptionItem
-              selected={index === selectedIndex && Platform.OS === 'web'}
-              option={option}
-              onPress={onPress}
+      {options.map((option, index) => (
+        <React.Fragment key={option.command}>
+          <SlashCommandOptionItem
+            selected={index === selectedIndex && Platform.OS === 'web'}
+            option={option}
+            onPress={onPress}
+          />
+          {divided && index === HEAD_ROWS - 1 ? (
+            <View
+              height={1}
+              marginVertical="$xs"
+              backgroundColor="$border"
+              testID="SlashCommandDivider"
             />
-            {divided && index === HEAD_ROWS ? (
-              <View
-                height={1}
-                marginVertical="$xs"
-                backgroundColor="$border"
-                testID="SlashCommandDivider"
-              />
-            ) : null}
-          </React.Fragment>
-        ))
-        .reverse()}
+          ) : null}
+        </React.Fragment>
+      ))}
     </ScrollView>
   );
 }
@@ -378,7 +359,7 @@ function SlashCommandPopupInternal(
 
   // Reset selection when the visible options change — keyed on the command
   // identities, not the length, so a same-length filter change still resets.
-  // Live values add rows beyond the rest, so their landing keeps the
+  // Live values add rows after the rest, so their landing keeps the
   // selection where it is.
   const subSetKey = useMemo(
     () =>
@@ -395,7 +376,6 @@ function SlashCommandPopupInternal(
     setSelectedIndex(0);
   }, [subSetKey]);
 
-  // Rows run bottom-up, so ArrowUp moves to the next-best row.
   useImperativeHandle(ref, () => ({
     selectedArgument() {
       return argument?.candidates[selectedIndex] ?? null;
@@ -403,12 +383,12 @@ function SlashCommandPopupInternal(
     handleSlashCommandKey(key) {
       switch (key) {
         case 'ArrowUp':
+          setSelectedIndex(Math.max(selectedIndex - 1, 0));
+          break;
+        case 'ArrowDown':
           setSelectedIndex(
             Math.min(selectedIndex + 1, Math.max(rowCount - 1, 0))
           );
-          break;
-        case 'ArrowDown':
-          setSelectedIndex(Math.max(selectedIndex - 1, 0));
           break;
         case 'Enter':
           if (argument) {

@@ -93,19 +93,19 @@ const rows = () =>
         : node.props['data-testid'].replace('-slash-command', '')
     );
 
-test('with nothing typed, the first seven sit next to the input below a divider', () => {
+test('with nothing typed, the first seven lead the list above a divider', () => {
   render(options(9), '');
   expect(rows()).toEqual([
-    '/c8',
-    '/c7',
-    'divider',
-    '/c6',
-    '/c5',
-    '/c4',
-    '/c3',
-    '/c2',
-    '/c1',
     '/c0',
+    '/c1',
+    '/c2',
+    '/c3',
+    '/c4',
+    '/c5',
+    '/c6',
+    'divider',
+    '/c7',
+    '/c8',
   ]);
 });
 
@@ -117,7 +117,7 @@ test('no divider when the list fits above it', () => {
 test('a typed query lists every match and no divider', () => {
   render(options(9), 'c');
   expect(rows()).toHaveLength(9);
-  expect(rows().at(-1)).toBe('/c0');
+  expect(rows()[0]).toBe('/c0');
   expect(rows()).not.toContain('divider');
 });
 
@@ -128,7 +128,7 @@ test('the arrow keys reach a row past the divider and keep it in view', () => {
   const ref = render(shown, '', onPress, scrollIntoView);
   scrollIntoView.mockClear();
   for (let i = 0; i < 8; i++) {
-    act(() => ref.current?.handleSlashCommandKey('ArrowUp'));
+    act(() => ref.current?.handleSlashCommandKey('ArrowDown'));
   }
   expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' });
   act(() => ref.current?.handleSlashCommandKey('Enter'));
