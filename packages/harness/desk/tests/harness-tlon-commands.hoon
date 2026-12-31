@@ -1,71 +1,58 @@
-/-  sc=steward-commands
-/+  *test, tc=harness-tlon-commands, cmd=harness-command, ask=harness-tlon-approval
+/-  sc=steward-commands, hc=harness-command
+/+  *test, tc=harness-tlon-commands
 ::  The list as %steward serves it: the app's contract with the owner's
 ::  clients reads the same file.
 /*  fixture  %json  /tests/fixtures/commands/published/json
 |%
-::  The fixture, field by field: only the four fields, and a hint left out
-::  when it is empty, as %steward encodes it.
-++  decoded
-  ^-  commands:v1:sc
-  %.  fixture
-  %-  ar:dejs:format
-  |=  jon=json
-  ^-  command:v1:sc
-  ?>  ?=(%o -.jon)
-  =/  fields  p.jon
-  ?>  %-  ~(all in ~(key by fields))
-      |=(key=@t ?=(?(%name %description %hint %'ownerOnly') key))
-  =/  hint  (~(get by fields) 'hint')
-  ?>  |(?=(~ hint) !=(`s+'' hint))
-  :*  (so:dejs:format (~(got by fields) 'name'))
-      (so:dejs:format (~(got by fields) 'description'))
-      ?~(hint '' (so:dejs:format u.hint))
-      (bo:dejs:format (~(got by fields) 'ownerOnly'))
-  ==
+::  The list as %steward's commands JSON encodes it: a hint left out when
+::  it is empty, the arguments as given.
+++  encoded
+  ^-  json
+  :-  %a
+  %+  turn  published:tc
+  |=  =command:v1:sc
+  %-  pairs:enjs:format
+  =/  fields=(list [@t json])
+    :~  ['name' s+name.command]
+        ['description' s+description.command]
+        ['ownerOnly' b+owner-only.command]
+        ['args' args.command]
+        ['weight' (numb:enjs:format weight.command)]
+    ==
+  ?:  =('' hint.command)  fields
+  [['hint' s+hint.command] fields]
 ::
-++  test-the-published-list-is-the-runtime-commands-then-the-orders
-  =/  published  published:tc
-  =/  runtime  (scag 12 published)
-  =/  orders  (slag 12 published)
-  ;:  weld
-      %+  expect-eq
-        !>  ^-  (list @t)
-            :~  'help'  'status'  'model'  'models'  'context'  'compact'
-                'new'  'memory'  'remember'  'forget'  'work'  'stop'
-                'allow'  'reject'  'ban'  'pending'  'banned'  'unban'
-                'revoke'  'owner-listen'
-            ==
-      !>((turn published |=(command:v1:sc name)))
-      %+  expect-eq
-        !>(listed:cmd)
-      !>((turn runtime |=(command:v1:sc [name description hint])))
-      %+  expect-eq
-        !>((turn orders:ask |=([name=@tas args=@t *] [`@t`name args])))
-      !>((turn orders |=(command:v1:sc [name hint])))
-      (expect-eq !>('Unblock a ship') !>(description:(snag 17 published)))
-      (expect-eq !>(decoded) !>(published))
-  ==
+++  test-the-published-list-matches-its-fixture
+  (expect-eq !>(fixture) !>(encoded))
+::
+++  test-the-published-names-are-the-declared-names
+  %+  expect-eq
+    !>((turn commands:hc |=(command-entry:hc `@t`name)))
+  !>((turn published:tc |=(command:v1:sc name)))
+::
+++  test-the-published-command-says-what-its-declaration-does
+  %+  expect-eq
+    !>((turn commands:hc |=(command-entry:hc help)))
+  !>((turn published:tc |=(command:v1:sc description)))
 ::  A runtime command is the owner's alone when every form of it changes
 ::  the conversation. /work stays open: a DM partner keeps it under their
-::  own Workspace permissions. The bare /model and /memory only read.
+::  own Workspace permissions. The bare /model, /memory, /zdr and
+::  /proactive only read. Every Tlon hand command is the owner's.
 ::
 ++  test-only-commands-that-always-change-the-conversation-are-owner-only
-  =/  published  published:tc
-  ;:  weld
-      %+  expect-eq
-        !>  ^-  (list [@t ?])
-            :~  ['help' |]  ['status' |]  ['model' |]  ['models' &]
-                ['context' |]  ['compact' &]  ['new' &]  ['memory' |]
-                ['remember' &]  ['forget' &]  ['work' |]  ['stop' |]
-            ==
-      !>((turn (scag 12 published) |=(command:v1:sc [name owner-only])))
-      %-  expect
-      !>((levy (slag 12 published) |=(command:v1:sc owner-only)))
-  ==
-::  %steward refuses a whole list outside its v1 limits, so a command added
-::  to either table that it would refuse fails here first. This restates
-::  +co-valid in its app, which a unit test cannot import.
+  %+  expect-eq
+    !>  ^-  (list [@t ?])
+        :~  ['help' |]  ['status' |]  ['model' |]  ['models' &]
+            ['zdr' |]  ['context' |]  ['compact' &]  ['new' &]
+            ['memory' |]  ['remember' &]  ['forget' &]  ['work' |]
+            ['proactive' |]  ['stop' |]
+            ['pending' &]  ['banned' &]  ['allow' &]  ['reject' &]
+            ['ban' &]  ['unban' &]  ['revoke' &]  ['owner-listen' &]
+        ==
+  !>((turn published:tc |=(command:v1:sc [name owner-only])))
+::  %steward refuses a whole list outside its v1 limits, so a declared
+::  command it would refuse fails here first. This restates +co-valid and
+::  +co-args-max in its app, which a unit test cannot import.
 ::
 ++  test-the-published-list-is-inside-the-limits-steward-checks
   =/  published  published:tc
@@ -81,6 +68,8 @@
               (gte (met 3 description.command) 1)
               (lte (met 3 description.command) 256)
               (lte (met 3 hint.command) 256)
+              (lte (met 3 (jam args.command)) 8.192)
+              (lte weight.command 1.000)
           ==
       ==
 --

@@ -1,8 +1,13 @@
 ::  A small shared-memory interface for human commands and model corrections.
-/-  m=harness-memory
+/-  m=harness-memory, hc=harness-command
 /+  memory=harness-memory, idx=harness-memory-index,
     j=harness-provider-wire
 |%
+::  $order: a /memory, /remember or /forget to carry out
+::
++$  order
+  $~  [%forget '']
+  $>(?(%memory %remember %forget) command:hc)
 ++  row
   |=  [name=@t record=record:m]
   ^-  json
@@ -109,56 +114,65 @@
   %+  turn  p.result
   |=  row=json
   (rap 3 (str:j row 'name') ': ' (str:j row 'text') '\0a' ~)
+::  +command: carry out /memory, /remember or /forget, giving the reply
+::  and the memory it saved or forgot
+::
 ++  command
-  |=  [=reach:memory db=state:m source=source:m name=@t arg=@t]
+  |=  [=reach:memory db=state:m source=source:m given=order]
   ^-  [db=state:m body=@t edit=(unit [name=@t body=(unit @t)])]
-  ?:  &(=('memory' name) |(=('on' arg) =('off' arg)))
+  |^  ?-  -.given
+        %remember  (change 'save' name.given `text.given)
+        %forget    (change 'forget' name.given ~)
+      ::
+          %memory
+        ?-  -.p.given
+          %turn  (switch on.p.given)
+          %find  (search query.p.given)
+        ==
+      ==
+  ++  switch
+    |=  on=?
     =.  buffered.dreaming.maintenance.db
       (~(del by buffered.dreaming.maintenance.db) sid.source)
-    =?  barrier.db  =('off' arg)  +(barrier.db)
+    =?  barrier.db  !on  +(barrier.db)
     =.  disabled.db
-      ?:  =('off' arg)  (~(put in disabled.db) sid.source)
+      ?.  on  (~(put in disabled.db) sid.source)
       (~(del in disabled.db) sid.source)
     :*  db
-        ?:  =('off' arg)
+        ?.  on
           'Shared memory is off for this conversation and its subagents.'
         ?:  !(enabled:memory db sid.source)
           'Shared memory is off in the parent conversation.'
         'Shared memory is on. It applies to the next turn.'
         ~
     ==
-  =/  chars  (trip arg)
-  =/  split
-    =|  key=tape
-    |-  ^-  [name=@t text=@t]
-        ?~  chars  [(crip (flop key)) '']
-        ?:  =(' ' i.chars)  [(crip (flop key)) (crip t.chars)]
-        $(chars t.chars, key [i.chars key])
-  =/  found  (~(get by records.db) name.split)
-  =/  operation
-    ?:  =('memory' name)  'search'
-    ?:  =('remember' name)  'save'
-    'forget'
-  ?:  &(=('forget' name) !=('' text.split))  [db 'Usage: /forget <name>' ~]
-  =/  args
-    %-  pairs:enjs:format
-    :~  ['operation' %s operation]
-        ['query' %s arg]
-        ['name' %s name.split]
-        ['text' %s text.split]
-        ['revision' (numb:enjs:format ?~(found 0 revision.u.found))]
-    ==
-  =/  result  (operate reach db source args)
-  ?:  ?=(%| -.result)  [db p.result ~]
-  ?:  =('memory' name)
+  ++  search
+    |=  query=@t
+    =/  args
+      %-  pairs:enjs:format
+      :~  ['operation' %s 'search']
+          ['query' %s query]
+      ==
+    =/  result  (operate reach db source args)
+    ?:  ?=(%| -.result)  [db p.result ~]
+    [db.p.result (describe result.p.result) ~]
+  ++  change
+    |=  [operation=@t name=@t text=(unit @t)]
+    =/  found  (~(get by records.db) name)
+    =/  args
+      %-  pairs:enjs:format
+      :~  ['operation' %s operation]
+          ['name' %s name]
+          ['text' %s (fall text '')]
+          ['revision' (numb:enjs:format ?~(found 0 revision.u.found))]
+      ==
+    =/  result  (operate reach db source args)
+    ?:  ?=(%| -.result)  [db p.result ~]
     :*  db.p.result
-        (describe result.p.result)
-        ~
+        ?~  text  'Memory forgotten; source history is retained.'
+        ?:  =(private (str:j result.p.result 'notice'))  private
+        'Memory saved.'
+        `[name text]
     ==
-  :*  db.p.result
-      ?:  =('forget' name)  'Memory forgotten; source history is retained.'
-      ?:  =(private (str:j result.p.result 'notice'))  private
-      'Memory saved.'
-      `[name.split ?:(=('forget' name) ~ `text.split)]
-  ==
+  --
 --

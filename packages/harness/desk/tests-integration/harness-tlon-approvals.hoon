@@ -3968,7 +3968,7 @@
   ;<  [caz=(list card) s=state-14:t]  bind:m
     %^  admit  fixture  later
     :~  [told (said ~nec '/owner-listen all' told)]
-        [(add told ~s1) (said ~nec '/owner-listen ALL off' (add told ~s1))]
+        [(add told ~s1) (said ~nec '/owner-listen all off' (add told ~s1))]
         [(add told ~s2) (said ~nec '/owner-listen all' (add told ~s2))]
     ==
   ;<  ~  bind:m  (ex-equal !>(owner-listen.policy.s) !>(|))
@@ -3996,7 +3996,7 @@
     %^  admit  fixture  later
     :~  [told (said ~nec '/owner-listen chat/~lux/test' told)]
         [(add told ~s1) (said ~nec '/owner-listen chat/~nec/home off' (add told ~s1))]
-        [(add told ~s2) (said ~nec '/owner-listen chat/~zod/own Off' (add told ~s2))]
+        [(add told ~s2) (said ~nec '/owner-listen chat/~zod/own off' (add told ~s2))]
         [(add told ~s3) (said ~nec '/owner-listen chat/~lux/test on' (add told ~s3))]
         [(add told ~s4) (said ~nec '/owner-listen chat/~nec/kept on' (add told ~s4))]
         [(add told ~s5) (said ~nec '/owner-listen all' (add told ~s5))]

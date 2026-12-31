@@ -131,6 +131,7 @@ function getBucket(key: string): string {
     case 'completedWayfindingSplash':
     case 'completedWayfindingTutorial':
     case 'disableTlonInfraEnhancement':
+    case 'disableBotCommandCompletions':
     case 'enableTelemetry':
     case 'tlonbotConfig':
     case 'webAppSplashDismissed':
@@ -253,6 +254,8 @@ export const toClientSettings = (
       settings.desk.groups?.completedWayfindingTutorial ?? false,
     disableTlonInfraEnhancement:
       settings.desk.groups?.disableTlonInfraEnhancement ?? false,
+    disableBotCommandCompletions:
+      settings.desk.groups?.disableBotCommandCompletions ?? false,
     webAppSplashDismissed: settings.desk.groups?.webAppSplashDismissed ?? false,
     mobileAppPromoDismissed:
       settings.desk.groups?.mobileAppPromoDismissed ?? false,

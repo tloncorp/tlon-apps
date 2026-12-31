@@ -93,6 +93,17 @@ export const steward = {
     since: '12.7.0',
     guardedBy: 'deskSupportsBotCommands',
   },
+  // The values one of a bot's live command arguments takes, read from the bot
+  // through the owner's ship: one answer, then the path is closed. `address`
+  // is a single segment, written as (scot %t); `names` is the command and any
+  // subcommands, and `index` the argument's 1-based place among theirs.
+  commandsCompletions: {
+    kind: 'subscribe',
+    agent: 'steward',
+    path: '/v1/commands/completions/{bot}/{address}/{names*}/{index}',
+    since: '12.7.0',
+    guardedBy: 'deskSupportsCommandCompletions',
+  },
   // Every bot's default and pinned models the owner's ship holds, the local
   // feed of their changes, and a change to one conversation's model: the
   // client watches the request path, then pokes the edit, and the bot's

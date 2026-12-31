@@ -1,4 +1,8 @@
-import type { SlashCommandOption } from '@tloncorp/shared/domain';
+import type {
+  SlashCommandArgumentCandidate,
+  SlashCommandArgumentCompletion,
+  SlashCommandOption,
+} from '@tloncorp/shared/domain';
 import React, { PropsWithRef } from 'react';
 import { Platform, Pressable } from 'react-native';
 import { Portal, View, YStack } from 'tamagui';
@@ -15,7 +19,11 @@ function InputSlashCommandPopupInternal(
     inputBarHeight,
     isSlashCommandModeActive,
     options,
+    query,
+    argument,
+    argumentCommand,
     onSelectSlashCommand,
+    onSelectArgument,
     onDismiss,
   }: PropsWithRef<{
     containerHeight: number;
@@ -25,7 +33,12 @@ function InputSlashCommandPopupInternal(
     inputBarHeight?: number;
     isSlashCommandModeActive: boolean;
     options: SlashCommandOption[];
+    // What is typed after the slash.
+    query: string;
+    argument?: SlashCommandArgumentCompletion | null;
+    argumentCommand?: SlashCommandOption | null;
     onSelectSlashCommand: (option: SlashCommandOption) => void;
+    onSelectArgument?: (candidate: SlashCommandArgumentCandidate) => void;
     onDismiss?: () => void;
   }>,
   ref: React.ForwardedRef<SlashCommandController>
@@ -37,7 +50,14 @@ function InputSlashCommandPopupInternal(
   );
   const isMobile = Platform.OS !== 'web';
 
-  if (!isSlashCommandModeActive || options.length === 0) {
+  const shownArgument = argument && onSelectArgument ? argument : null;
+  const hasContent = shownArgument
+    ? shownArgument.candidates.length > 0 ||
+      !!shownArgument.help ||
+      !!shownArgument.freeKind ||
+      shownArgument.loading
+    : options.length > 0;
+  if (!isSlashCommandModeActive || !hasContent) {
     return null;
   }
 
@@ -74,6 +94,10 @@ function InputSlashCommandPopupInternal(
             <SlashCommandPopup
               onPress={onSelectSlashCommand}
               options={options}
+              query={query}
+              argument={shownArgument}
+              argumentCommand={argumentCommand}
+              onPressArgument={onSelectArgument}
               ref={ref}
             />
           </View>
@@ -94,6 +118,10 @@ function InputSlashCommandPopupInternal(
         <SlashCommandPopup
           onPress={onSelectSlashCommand}
           options={options}
+          query={query}
+          argument={shownArgument}
+          argumentCommand={argumentCommand}
+          onPressArgument={onSelectArgument}
           ref={ref}
         />
       </View>

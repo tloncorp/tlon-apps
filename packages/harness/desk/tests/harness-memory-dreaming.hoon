@@ -92,8 +92,8 @@
 ++  test-optout-and-forgetting-invalidate-unsubmitted-evidence
   =/  before  (replies 4 'a' *state:m fresh 'Noted.')
   =/  =source:m  ['a' 0v1 1 ~2026.10.9 '~zod']
-  =/  off  (command:json everything:memory db.before source 'memory' 'off')
-  =/  on  (command:json everything:memory db.off source 'memory' 'on')
+  =/  off  (command:json everything:memory db.before source [%memory %turn |])
+  =/  on  (command:json everything:memory db.off source [%memory %turn &])
   =/  after  (replies 1 'a' db.on session.before 'Noted.')
   =/  revoked  db.before(barrier +(barrier.db.before))
   =/  renewed  (replies 1 'a' revoked session.before 'Noted.')

@@ -1,64 +1,103 @@
-::  Human conversation commands: pure parsing, policy changes and replies.
-::  Only ingress calls this module. Tool output and model-generated text are
-::  never interpreted as commands. No credentials, I/O or execution authority.
-/-  h=harness
+::  Human conversation commands: what a message is to the head, policy
+::  changes and replies. Only ingress calls this module. Tool output and
+::  model-generated text are never interpreted as commands. No credentials,
+::  I/O or execution authority.
+/-  h=harness, hc=harness-command
 /+  hl=harness, hp=harness-provider, failure=harness-failure, context=harness-context,
     memory=harness-memory, policy=harness-defaults, routing=harness-model-routing,
-    auth=harness-auth
+    auth=harness-auth, parser=harness-command-parser, cj=harness-command-json
 |%
-+$  command  [name=@t arg=@t]
+::  $head-name: the commands the head carries out, those +head-commands:hc
+::  declares
+::
++$  head-name
+  $?  %help  %status  %model  %models  %zdr  %context  %compact  %new
+      %memory  %remember  %forget  %work  %proactive  %stop
+  ==
++$  head  $~([%help ~] $>(head-name command:hc))
+::  $evaluated: the commands +evaluate answers, which change at most the
+::  conversation's own settings
+::
++$  evaluated
+  $~  [%help ~]
+  $>(?(%help %status %model %models %zdr %context %stop) command:hc)
+::  $settled: the commands +run answers from the conversation's settings
+::
++$  settled  $~([%help ~] $>(?(%help %stop %models %model %zdr) command:hc))
+::  $heard: what a message that is a command is to the head: a command to
+::  carry out, or a reply naming the command it answers
+::
++$  heard
+  $%  [%run =head]
+      [%say name=@t body=@t]
+  ==
+::  +hear: what .text is to the head, or ~ for ordinary text
+::
+::    text naming a head command without reading as it gets the command's
+::    usage. any other slash word, and a tlon hand command, which the head
+::    does not carry out, is an unknown command. a path, a url or a //
+::    escape is ordinary text.
+::
+++  hear
+  |=  text=@t
+  ^-  (unit heard)
+  =/  read  (read:parser commands:hc text)
+  ?:  ?=(%& -.read)
+    =/  given=command:hc  p.read
+    ?:  ?=(head given)  `[%run given]
+    `[%say -.given unknown]
+  =/  name  name.p.read
+  ?:  ?=([~ head-name] name)  `[%say u.name (usage u.name)]
+  =/  word  (slashed:parser text)
+  ?~  word  ~
+  `[%say u.word unknown]
+::  +given: the head command .text reads as, if it reads as one
+::
+++  given
+  |=  text=@t
+  ^-  (unit head)
+  =/  heard  (hear text)
+  ?.  ?=([~ %run *] heard)  ~
+  `head.u.heard
+::  +picked: the model id .text chooses, if it is a /model that chooses
+::  one
+::
+++  picked
+  |=  text=@t
+  ^-  (unit @t)
+  =/  order  (given text)
+  ?~(order ~ (choosing u.order))
+++  unknown  'Unknown command. Send /help for the available commands.'
+++  usage
+  |=  name=head-name
+  ^-  @t
+  (usage:cj head-commands:hc name)
 ++  whitespace
   |=(c=@tD |(=(32 c) =(9 c) =(10 c) =(13 c)))
-++  trim
-  |=  text=tape
-  ^-  tape
-  =/  left
-    |-  ^-  tape
-        ?~  text  ~
-        ?.((whitespace i.text) text $(text t.text))
-  %-  flop
-  =/  right  (flop left)
-  |-  ^-  tape
-      ?~  right  ~
-      ?.  (whitespace i.right)  right
-      $(right t.right)
-++  parse
-  |=  text=@t
-  ^-  (unit command)
-  =/  chars  (trim (trip text))
-  ?~  chars  ~
-  ?.  =('/' i.chars)  ~
-  =/  tail  t.chars
-  =|  reversed-name=tape
-  |-  ^-  (unit command)
-      ?:  |(?=(~ tail) (whitespace i.tail))
-        ?~  reversed-name  ~
-        `[(rap 3 (flop reversed-name)) (rap 3 (trim tail))]
-      ::  Paths, URLs and // escapes are ordinary text, not unknown commands.
-      ?.  |(&(=('-' i.tail) !=(~ reversed-name)) &((gte i.tail 'a') (lte i.tail 'z')))  ~
-      $(tail t.tail, reversed-name [i.tail reversed-name])
 ++  stopping
   |=  text=@t
-  =(`[name='stop' arg=''] (parse text))
+  ^-  ?
+  =(`[%stop ~] (given text))
 ::  Commands only the owner may use: those that change the conversation's
 ::  model, privacy routing, history, memory or work, and the provider and
 ::  model lists.
 ++  changing
-  |=  parsed=command
+  |=  =head
   ^-  ?
-  ?+  name.parsed  |
+  ?-  -.head
     ?(%compact %new %remember %forget %work %models)  &
-    %context  |(=('long' arg.parsed) =('default' arg.parsed))
-    %model  !=('' arg.parsed)
-    ?(%memory %zdr)  |(=('on' arg.parsed) =('off' arg.parsed))
+    ?(%help %status %stop %proactive)                 |
+    ?(%context %zdr)                                  ?=(^ set.head)
+    %model                                            !?=(%show p.head)
+    %memory                                           ?=(%turn -.p.head)
   ==
 ::  Whether every form of a listed command is the owner's alone, as the
-::  owner's clients show it. A DM partner keeps /work under their own
-::  Workspace permissions, and the bare /model and /memory only read.
+::  owner's clients show it: those +changing always refuses. A DM partner
+::  keeps /work under their own Workspace permissions.
 ++  owner-only
-  |=  name=@t
+  |=  name=@tas
   ^-  ?
-  &((changing [name '']) !=('work' name))
+  ?=(?(%compact %new %remember %forget %models) name)
 ++  refused
   ^-  @t
   'Only the owner can change this conversation\'s settings.'
@@ -70,12 +109,12 @@
 ::  The head handles both apart from the commands above. Gives whether the
 ::  command only previews, or ~ for any other command.
 ++  resetting
-  |=  parsed=command
+  |=  =head
   ^-  (unit ?)
-  ?.  =('model' name.parsed)  ~
-  ?:  =('default all' arg.parsed)  `&
-  ?:  =('default all confirm' arg.parsed)  `|
-  ~
+  ?.  ?=(%model -.head)  ~
+  =*  asked  p.head
+  ?.  ?=([%reset *] asked)  ~
+  `!confirm.asked
 ++  refused-reset
   ^-  @t
   'Only the owner can put every conversation on the default model, from their DM with the bot.'
@@ -112,29 +151,14 @@
       ', since the default model is not on OpenRouter.'
       ' If only the conversation requires it, send /zdr off there, then repeat the reset.'
   ==
+::  /help: each head command as it is typed and what it does.
 ++  help
   ^-  @t
   %+  rap  3
-  :~  '/help — list commands\0a'
-      '/status — model, tool grants and token usage\0a'
-      '/model — show this conversation\'s model\0a'
-      '/model <id> — choose a listed model from the current provider\0a'
-      '/model <provider>/<id> — choose a listed model from a connected provider\0a'
-      '/model openrouter/<vendor>/<id> — set an OpenRouter model\0a'
-      '/model default — follow the default provider and model, including later changes\0a'
-      '/model default all — preview putting every conversation back on the default model; add confirm to apply (owner only)\0a'
-      '/models — list connected providers (also /model list)\0a'
-      '/models <provider> [page|all] — list a provider\'s models\0a'
-      '/zdr [on|off] — show or set whether this conversation requires zero data retention routing (OpenRouter only)\0a'
-      '/context [long|default] — inspect or change the working window\0a'
-      '/compact — summarize older exchanges, keeping the recent turn\0a'
-      '/new — start a new session: earlier messages stay in history but are no longer sent to the model\0a'
-      '/memory [query|on|off] — inspect or control shared memory\0a'
-      '/remember <name> <text> — save or replace a shared memory\0a'
-      '/forget <name> — forget a memory (source history is retained)\0a'
-      '/work — manage projects, tasks and artifact review in this conversation\0a'
-      '/proactive [on|off] — in your DM with the bot: turn its unprompted messages off and on, or read what it decided\0a'
-      '/stop — cancel current and queued work\0a\0a'
+  %+  weld
+    (turn head-commands:hc |=(=command-entry:hc (cat 3 (line:cj command-entry) '\0a')))
+  ^-  (list @t)
+  :~  '\0a'
       'Only /compact calls a model (to summarize history). '
       'Only /stop interrupts active work. '
       'Model changes preserve instructions and tool permissions.'
@@ -187,28 +211,29 @@
 ::  the model chosen by the conversation this one is inside, a thread's DM
 ::  or channel, which it follows in place of the default model.
 ++  evaluate
-  |=  $:  parsed=command  view=view:h  defaults=config:h  main=(unit model-settings:h)
+  |=  $:  given=evaluated  view=view:h  defaults=config:h  main=(unit model-settings:h)
           skills=(map @t skill:h)  log=(list event:h)  tools=(list tool-grant:h)  owner=?
           source=?  has-credential=$-(@t ?)
       ==
   ^-  [events=(list event:h) body=@t]
-  |^
-    ?:  =('context' name.parsed)
-      ?.  |(=('' arg.parsed) (changing parsed))  [~ 'Usage: /context [long|default]']
-      [~ (context-report view(tools.config tools) skills log)]
-    ?:  =('status' name.parsed)
-      [~ ?:(=('' arg.parsed) (status-report view defaults tools owner source) 'Usage: /status')]
-    ?:  =('compact' name.parsed)  [~ 'Usage: /compact']
-    ?:  =('new' name.parsed)  ?.(=('' arg.parsed) [~ 'Usage: /new'] new-session)
-    ::  Only a positive catalog verdict can commit a named choice.
-    ?:  (choosing parsed)
-      =/  change  (change-model arg.parsed view defaults main source has-credential)
-      ?:  ?=(%| -.change)  [~ p.change]
-      =/  catalog  (catalog-for p.change has-credential)
-      [~ (unchecked ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names'))]
-    =/  result  (run parsed view defaults main source has-credential)
+  =/  ran
+    |=  result=[config=(unit session-config:h) body=@t]
     [?~(config.result ~ ~[[%config-replaced u.config.result]]) body.result]
-  --
+  ?-    -.given
+      %context  [~ (context-report view(tools.config tools) skills log)]
+      %status   [~ (status-report view defaults tools owner source)]
+      ?(%help %stop %models %zdr)
+    (ran (run given view defaults main source has-credential))
+  ::
+      %model
+    =*  asked  p.given
+    ?.  ?=([%pick *] asked)  (ran (run given view defaults main source has-credential))
+    ::  Only a positive catalog verdict can commit a named choice.
+    =/  change  (change-model id.asked view defaults main source has-credential)
+    ?:  ?=(%| -.change)  [~ p.change]
+    =/  catalog  (catalog-for p.change has-credential)
+    [~ (unchecked ?:(?=(%| -.catalog) p.catalog 'this client cannot check model names'))]
+  ==
 ::  /new: the reset and its reply. The head records the reset ahead of the
 ::  command's own input, so the new context begins with this exchange.
 ++  new-session
@@ -241,25 +266,24 @@
   ?&  |(zdr.own zdr.defaults source)
       !=('openrouter' (provider-for-url:hp url:(follow:hl defaults main)))
   ==
+::  The commands +evaluate answers that need no more than the
+::  conversation's settings, and the settings they leave it with, if they
+::  change them.
 ++  run
-  |=  $:  parsed=command  view=view:h  defaults=config:h  main=(unit model-settings:h)
+  |=  $:  given=settled  view=view:h  defaults=config:h  main=(unit model-settings:h)
           source=?  has-credential=$-(@t ?)
       ==
   ^-  [config=(unit session-config:h) body=@t]
-  ?+  name.parsed  [~ 'Unknown command. Send /help for the available commands.']
-    %help  [~ ?:(=('' arg.parsed) help 'Usage: /help')]
+  ?-    -.given
+      %help  [~ help]
       %stop
-    :*  ~
-        ?:  =('' arg.parsed)
-          'Stopped. External actions already started may still have taken effect.'
-        'Usage: /stop'
-    ==
+    [~ 'Stopped. External actions already started may still have taken effect.']
   ::
       %models
-    ?:  =('' arg.parsed)  [~ (providers-reply config.view has-credential)]
+    ?~  p.given  [~ (providers-reply config.view has-credential)]
     ::  Only a hand can deliver a catalog's later reply; the head fetches it
     ::  for hand inputs before evaluating commands.
-    =/  request  (models-request arg.parsed view defaults source has-credential)
+    =/  request  (models-request u.p.given view defaults source has-credential)
     ?:  ?=(%| -.request)  [~ p.request]
     :-  ~
     %+  rap  3
@@ -268,35 +292,47 @@
     ==
   ::
       %model
-    ?:  =('' arg.parsed)
-      :-  ~
-      %+  rap  3
-      :~  'Model: '  (model-label config.view)
-          ?^  model.own.view  ' (set for this conversation)'
-          ?~(main ' (the default)' ' (the main conversation\'s)')
-          '\0a'  (zdr-line own.view defaults source)
+    =*  asked  p.given
+    ?@  asked
+      ?-    asked
+          %show
+        :-  ~
+        %+  rap  3
+        :~  'Model: '  (model-label config.view)
+            ?^  model.own.view  ' (set for this conversation)'
+            ?~(main ' (the default)' ' (the main conversation\'s)')
+            '\0a'  (zdr-line own.view defaults source)
+        ==
+      ::
+          %list  [~ (providers-reply config.view has-credential)]
+      ::
+          %default
+        ?:  (refuses-default own.view defaults main source)  [~ zdr-refusal]
+        :-  `own.view(model ~)
+        ?~  main
+          (cat 3 'Using the default model, including later changes: ' (model-label defaults))
+        %^  cat  3
+          'Using the main conversation\'s model, including later changes: '
+        (model-label (follow:hl defaults main))
       ==
-    ?:  =('list' arg.parsed)  [~ (providers-reply config.view has-credential)]
-    ?:  =('default' arg.parsed)
-      ?:  (refuses-default own.view defaults main source)  [~ zdr-refusal]
-      :-  `own.view(model ~)
-      ?~  main
-        (cat 3 'Using the default model, including later changes: ' (model-label defaults))
-      %^  cat  3
-        'Using the main conversation\'s model, including later changes: '
-      (model-label (follow:hl defaults main))
-    =/  change  (change-model arg.parsed view defaults main source has-credential)
-    ?:  ?=(%| -.change)  [~ p.change]
-    [`own.p.change (model-set config.p.change)]
+    ?-    -.asked
+    ::  the head carries out a reset itself, ahead of every other command
+    ::
+        %reset  [~ refused-reset]
+    ::
+        %pick
+      =/  change  (change-model id.asked view defaults main source has-credential)
+      ?:  ?=(%| -.change)  [~ p.change]
+      [`own.p.change (model-set config.p.change)]
+    ==
   ::
       %zdr
-    ?:  =('' arg.parsed)  [~ (zdr-line own.view defaults source)]
-    ?:  =('on' arg.parsed)
+    ?~  set.given  [~ (zdr-line own.view defaults source)]
+    ?:  u.set.given
       ::  Checked against the model settings the conversation would use next.
       =/  next  (fill:hl own.view (follow:hl defaults main))
       ?.  =('openrouter' (provider-for-url:hp url.next))  [~ zdr-refusal]
       [`own.view(zdr &) 'Zero data retention is now on for this conversation.']
-    ?.  =('off' arg.parsed)  [~ 'Usage: /zdr, /zdr on or /zdr off']
     :-  `own.view(zdr |)
     %+  rap  3
     :~  'Zero data retention is now off for this conversation.'
@@ -304,16 +340,15 @@
         ?.(source '' ' Requests here still require it, because its source does.')
     ==
   ==
-::  Whether .parsed sets the conversation's model to one it names.
+::  The model id a /model command names to choose.
 ++  choosing
-  |=  parsed=command
-  ^-  ?
-  ?&  =('model' name.parsed)
-      !=('' arg.parsed)
-      !=('list' arg.parsed)
-      !=('default' arg.parsed)
-  ==
-::  The provider a /model argument names, or '' for none, and its model id.
+  |=  =head
+  ^-  (unit @t)
+  ?.  ?=(%model -.head)  ~
+  =*  asked  p.head
+  ?.  ?=([%pick *] asked)  ~
+  `id.asked
+::  The provider a /model id names, or '' for none, and its model id.
 ++  model-target
   |=  arg=@t
   ^-  [provider=@t model=@t]
@@ -339,8 +374,7 @@
   =?  zdr.config  source  &
   =/  [provider=@t model=@t]  (model-target arg)
   =/  qualified  !=('' provider)
-  ?.  (selectable model)
-    [%| 'Usage: /model <model-id>, /model <provider>/<model-id> or /model default']
+  ?.  (selectable model)  [%| (usage %model)]
   ?:  =('basic' provider)
     [%| 'Tlon Default uses the model selected by hosting.']
   =/  was-basic  =(basic-url:hp url.config)
@@ -401,7 +435,6 @@
   |=  id=@t
   ^-  ?
   !|(=('' id) (gth (met 3 id) 256) (lien (trip id) whitespace))
-++  models-usage  'Usage: /models [provider] [page|all]'
 ::  A provider is connected if either its API key or its subscription is.
 ++  connected
   |=  [provider=@t has-credential=$-(@t ?)]
@@ -430,22 +463,11 @@
 ::  all, or the reply that refuses it.
 +$  catalog-request  [provider=@t page=@ud credential=@t]
 ++  models-request
-  |=  [arg=@t =view:h defaults=config:h source=? has-credential=$-(@t ?)]
+  |=  $:  asked=[provider=@t page=(unit @ud)]  =view:h  defaults=config:h  source=?
+          has-credential=$-(@t ?)
+      ==
   ^-  (each catalog-request @t)
-  =/  words  (split-words arg)
-  ?~  words  [%| models-usage]
-  ?:  &(?=(^ t.words) ?=(^ t.t.words))  [%| models-usage]
-  =/  page=(unit @ud)
-    ?~  t.words  `1
-    ?:  =('all' i.t.words)  `0
-    =/  number  (rush i.t.words dem)
-    ?~  number  ~
-    ::  The bound keeps the page within the result's hand event id, which
-    ::  holds at most 512 bytes.
-    ?:  |(=(0 u.number) (gth u.number 1.000.000))  ~
-    number
-  ?~  page  [%| models-usage]
-  =/  provider  i.words
+  =*  provider  provider.asked
   ?.  (lien listable |=(name=@t =(name provider)))
     :-  %|
     (rap 3 'Unknown provider: ' provider '. Send /models to see the connected providers.' ~)
@@ -455,21 +477,10 @@
     (credential-for-config:auth (provider-config provider config.view defaults has-credential))
   ?.  &((connected provider has-credential) (has-credential credential))
     [%| (models-not-connected provider)]
-  [%& provider u.page credential]
+  [%& provider (fall page.asked 0) credential]
 ++  models-not-connected
   |=  provider=@t
   (cat 3 provider ' is not connected. Send /models to see the connected providers.')
-++  split-words
-  |=  text=@t
-  ^-  (list @t)
-  =/  chars  (trip text)
-  =|  words=(list @t)
-  =|  word=tape
-  |-  ^-  (list @t)
-  ?~  chars
-    (flop ?~(word words [(crip (flop word)) words]))
-  ?.  (whitespace i.chars)  $(chars t.chars, word [i.chars word])
-  $(chars t.chars, word ~, words ?~(word words [(crip (flop word)) words]))
 ::  One page of a catalog's language models, sorted by id, or all of them
 ::  for page 0. Each line is what /model takes to select the model, so an
 ::  id it would not take is left out.
@@ -527,30 +538,14 @@
     ==
   =/  route  (provider-route:routing provider subscription)
   config(url url.route, headers headers.route, key '')
-::  The commands the runtime answers, in the order clients list them.
-::  +advertised gives them to ACP clients; %steward mirrors them to the
-::  owner's clients.
+::  The commands the head answers, in the order clients list them.
+::  +advertised gives them to ACP clients; %steward mirrors every declared
+::  command to the owner's clients.
 ++  listed
   ^-  (list [name=@t description=@t hint=@t])
-  :~  ['help' 'List conversation commands' '']
-      ['status' 'Show model, tool grants and token usage' '']
-      :*  'model'  'Show or change model and provider'
-          'model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm'
-      ==
-      :*  'models'  'List connected providers or a provider\'s models'
-          '[provider] [page|all]'
-      ==
-      ['context' 'Inspect or change the working window' '[long|default]']
-      ['compact' 'Summarize older exchanges using the current provider' '']
-      ['new' 'Start a fresh session; settings and history are kept' '']
-      ['memory' 'Inspect or control shared memory' '[query|on|off]']
-      ['remember' 'Save or replace a shared memory' 'name text']
-      ['forget' 'Forget a memory without erasing source history' 'name']
-      :*  'work'  'Read work or prepare a human-confirmed change'
-          'action JSON | confirm id | reject id | result id'
-      ==
-      ['stop' 'Cancel current and queued work' '']
-  ==
+  %+  turn  head-commands:hc
+  |=  =command-entry:hc
+  [name.command-entry help.command-entry (hint:cj args.command-entry)]
 ++  advertised
   ^-  json
   %-  pairs:enjs:format

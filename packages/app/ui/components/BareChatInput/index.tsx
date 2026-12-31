@@ -95,7 +95,9 @@ import {
   useMentions,
 } from './useMentions';
 import {
+  type SlashCommandArgumentCandidate,
   type SlashCommandOption,
+  type SlashCommandSelection,
   getActiveCommandLength,
   useSlashCommands,
 } from './useSlashCommands';
@@ -195,11 +197,18 @@ interface Decoration {
   id: string;
 }
 
+// Transparent, but not zero: React Native on Android reads a text colour of
+// zero as unset and draws the text in the default colour.
+const UNSEEN_TEXT_COLOR = 'rgba(255,255,255,0)';
+
 interface TextWithDecorationsProps {
   text: string;
   mentions: Array<{ start: number; end: number; display: string; id: string }>;
   commandLength?: number | null;
   textColor: string;
+  // Lay the tokens out without drawing them, for an overlay that only places
+  // what follows the text.
+  unseen?: boolean;
 }
 
 // Renders the input text with mentions and an optional leading command token
@@ -212,6 +221,7 @@ function TextWithDecorations({
   mentions,
   commandLength,
   textColor,
+  unseen,
 }: TextWithDecorationsProps) {
   const decorations: Decoration[] = mentions.map((mention) => ({
     start: mention.start,
@@ -247,7 +257,13 @@ function TextWithDecorations({
   }
 
   sorted.forEach((decoration, index) => {
-    if (decoration.kind === 'command') {
+    if (unseen) {
+      textParts.push(
+        <RawText key={`unseen-${index}`} color={UNSEEN_TEXT_COLOR}>
+          {decoration.display}
+        </RawText>
+      );
+    } else if (decoration.kind === 'command') {
       textParts.push(
         <Text
           key={`command-${index}`}
@@ -328,6 +344,8 @@ function BareChatInput(
     showWayfindingTooltip,
     showBotMentionTooltip,
     slashCommandManifest,
+    completeSlashCommandArguments,
+    slashCommandValuesSource,
     beforeSend,
     sendPostFromDraft,
     modelTrigger,
@@ -464,13 +482,24 @@ function BareChatInput(
   } = useMentions({ chatId: groupId ?? channelId, groupId, roleOptions });
   const {
     isSlashCommandModeActive,
+    slashCommandQuery,
     rankedSlashCommands,
+    argumentCompletion,
+    argumentCommand,
+    argumentHint,
     hasSlashCommandCandidates,
+    isSlashCommandPopupVisible,
+    isTypedInFull,
     handleSlashCommandInput,
     handleSelectSlashCommand,
+    handleSelectSlashCommandArgument,
     handleSlashCommandEscape,
     resetSlashCommandMode,
-  } = useSlashCommands({ manifest: slashCommandManifest });
+  } = useSlashCommands({
+    manifest: slashCommandManifest,
+    completeArguments: completeSlashCommandArguments,
+    valuesSource: slashCommandValuesSource,
+  });
   const maxInputHeight = useMaxInputHeight(maxInputHeightBasic);
   const inputLineHeight = Math.ceil(getFontSize('$m') * 1.2);
   const inputPadding = getTokenValue('$l', 'space');
@@ -515,6 +544,19 @@ function BareChatInput(
           MAX_NATIVE_INPUT_LINES * scaledLineHeight + inputPadding * 2
         )
       );
+  // The hint's layer wraps as the input does, but the text and the hint
+  // together may need a line more. Held to the input's lines, a hint that
+  // does not fit is cut on the last of them.
+  const [hintLayerHeight, setHintLayerHeight] = useState(0);
+  const handleHintLayerLayout = useCallback(
+    (event: LayoutChangeEvent) =>
+      setHintLayerHeight(event.nativeEvent.layout.height),
+    []
+  );
+  const hintLayerLines =
+    hintLayerHeight <= minimumInputHeight + 1
+      ? 1
+      : Math.round((hintLayerHeight - inputPadding * 2) / scaledLineHeight);
   const inputRef = useRef<TextInputInstance>(null);
   const runSendMessageRef = useRef<((isEdit: boolean) => void) | null>(null);
   const pendingAutocorrectSendRef = useRef<{ isEdit: boolean } | null>(null);
@@ -832,24 +874,26 @@ function BareChatInput(
     [handleSelectMention, controlledText, getWebSelectionStart]
   );
 
-  const onSlashCommandSelect = useCallback(
-    (option: SlashCommandOption) => {
-      const selection = handleSelectSlashCommand(option, controlledText);
+  const applySlashCommandEdit = useCallback(
+    (selection: SlashCommandSelection) => {
       textEditVersion.current += 1;
       const newText = selection.text;
 
-      // The command token sits at index 0 and contains no whitespace, so every
-      // mention starts after it — shift them all by the length delta. The
-      // slice-validity filter is a safety net against any drift.
+      // Mentions after the replaced text move with it. The slice-validity
+      // filter is a safety net against any drift.
       const updatedMentions =
         selection.delta === 0
           ? mentions
           : mentions
-              .map((mention) => ({
-                ...mention,
-                start: mention.start + selection.delta,
-                end: mention.end + selection.delta,
-              }))
+              .map((mention) =>
+                mention.start >= selection.replacedEnd
+                  ? {
+                      ...mention,
+                      start: mention.start + selection.delta,
+                      end: mention.end + selection.delta,
+                    }
+                  : mention
+              )
               .filter(
                 (mention) =>
                   mention.start >= 0 &&
@@ -875,7 +919,29 @@ function BareChatInput(
         });
       }
     },
-    [handleSelectSlashCommand, controlledText, mentions, setMentions]
+    [mentions, setMentions]
+  );
+
+  const onSlashCommandSelect = useCallback(
+    (option: SlashCommandOption) => {
+      applySlashCommandEdit(handleSelectSlashCommand(option, controlledText));
+    },
+    [applySlashCommandEdit, handleSelectSlashCommand, controlledText]
+  );
+
+  const onSlashCommandArgumentSelect = useCallback(
+    (candidate: SlashCommandArgumentCandidate) => {
+      const selection = handleSelectSlashCommandArgument(
+        candidate,
+        controlledText
+      );
+      if (selection) {
+        // Unlike a command name, an argument can sit before other text.
+        if (isWeb) pendingMentionCaret.current = selection.cursorPosition;
+        applySlashCommandEdit(selection);
+      }
+    },
+    [applySlashCommandEdit, handleSelectSlashCommandArgument, controlledText]
   );
 
   const sendMessage = useCallback(
@@ -1603,8 +1669,19 @@ function BareChatInput(
         }
       }
 
+      if (
+        keyEvent.key === 'Tab' &&
+        !keyEvent.shiftKey &&
+        isSlashCommandModeActive &&
+        hasSlashCommandCandidates
+      ) {
+        e.preventDefault();
+        slashCommandRef.current?.handleSlashCommandKey('Enter');
+        return;
+      }
+
       if (keyEvent.key === 'Escape') {
-        if (isSlashCommandModeActive && hasSlashCommandCandidates) {
+        if (isSlashCommandModeActive && isSlashCommandPopupVisible) {
           e.preventDefault();
           handleSlashCommandEscape();
           return;
@@ -1618,7 +1695,19 @@ function BareChatInput(
 
       if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
         e.preventDefault();
-        if (isSlashCommandModeActive && hasSlashCommandCandidates) {
+        // Enter on the command's own row, or on a word already typed in
+        // full, sends the message; Tab accepts a word, moving on to what may
+        // follow.
+        const selectedArgument =
+          slashCommandRef.current?.selectedArgument() ?? null;
+        const sendsAsTyped =
+          slashCommandRef.current?.isCommandSelected() ||
+          (selectedArgument !== null && isTypedInFull(selectedArgument));
+        if (
+          isSlashCommandModeActive &&
+          hasSlashCommandCandidates &&
+          !sendsAsTyped
+        ) {
           slashCommandRef.current?.handleSlashCommandKey('Enter');
         } else if (isMentionModeActive && hasMentionCandidates) {
           mentionRef.current?.handleMentionKey('Enter');
@@ -1640,6 +1729,8 @@ function BareChatInput(
       hasMentionCandidates,
       waitingForMentionCandidates,
       hasSlashCommandCandidates,
+      isSlashCommandPopupVisible,
+      isTypedInFull,
       editingPost,
       disableSend,
       handleEdit,
@@ -1662,10 +1753,14 @@ function BareChatInput(
       mentionText={mentionSearchText}
       mentionOptions={validOptions}
       slashCommandOptions={rankedSlashCommands}
+      slashCommandQuery={slashCommandQuery}
+      slashCommandArgument={argumentCompletion}
+      slashCommandArgumentCommand={argumentCommand}
       mentionRef={mentionRef}
       slashCommandRef={slashCommandRef}
       onSelectMention={onMentionSelect}
       onSelectSlashCommand={onSlashCommandSelect}
+      onSelectSlashCommandArgument={onSlashCommandArgumentSelect}
       onDismissMentions={handleMentionSoftDismiss}
       onDismissSlashCommands={handleSlashCommandEscape}
       showAttachmentButton={showAttachmentButton}
@@ -1783,12 +1878,15 @@ function BareChatInput(
           {isWeb &&
             !!controlledText &&
             (mentions.length > 0 || commandLength != null) && (
+              // Drawn over the input, so the hint after the text is never
+              // part of the message and never moves the caret.
               <View
                 height={inputHeight}
                 position="absolute"
                 top={0}
                 left={0}
                 right={0}
+                overflow="hidden"
                 pointerEvents="none"
               >
                 <RawText
@@ -1805,9 +1903,52 @@ function BareChatInput(
                     commandLength={commandLength}
                     textColor="transparent"
                   />
+                  {argumentHint ? (
+                    <Text color="$tertiaryText" testID="SlashCommandHint">
+                      {argumentHint}
+                    </Text>
+                  ) : null}
                 </RawText>
               </View>
             )}
+          {!isWeb && argumentHint ? (
+            // The native input's children are its text, so the hint cannot be
+            // one of them: it is drawn over the input, after an unseen copy
+            // of the text, centred as the input centres its own.
+            <View
+              position="absolute"
+              top={0}
+              left={0}
+              right={0}
+              bottom={0}
+              justifyContent="center"
+              overflow="hidden"
+              pointerEvents="none"
+              onLayout={handleHintLayerLayout}
+              testID="SlashCommandHintLayer"
+            >
+              <RawText
+                numberOfLines={hintLayerLines}
+                paddingHorizontal={inputPadding}
+                fontSize={getFontSize('$m')}
+                lineHeight={inputLineHeight}
+                includeFontPadding={false}
+                letterSpacing={-0.032}
+                color={UNSEEN_TEXT_COLOR}
+              >
+                <TextWithDecorations
+                  text={controlledText}
+                  mentions={mentions}
+                  commandLength={commandLength}
+                  textColor={UNSEEN_TEXT_COLOR}
+                  unseen
+                />
+                <Text color="$tertiaryText" testID="SlashCommandHint">
+                  {argumentHint}
+                </Text>
+              </RawText>
+            </View>
+          ) : null}
         </AnimatedInputHeight>
         {shownModelTrigger ? (
           // Outside AnimatedInputHeight, which holds and snaps the input's

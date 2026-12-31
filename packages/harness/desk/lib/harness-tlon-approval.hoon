@@ -2,10 +2,10 @@
 ::  The card is the OpenClaw plugin's approval card, with the app's hints
 ::  for what it shows once answered; its buttons send ordinary owner
 ::  commands and approve nothing themselves.
-/-  t=harness-tlon, g=groups, c=channels, d=story
+/-  t=harness-tlon, g=groups, c=channels, d=story, hc=harness-command
 /+  p=harness-tlon-policy, work-card=harness-tlon-work-card,
-    command=harness-command, cj=channel-json, spec=harness-tlon-tool,
-    story=harness-tlon-story, input=harness-tlon-input
+    parser=harness-command-parser, command-json=harness-command-json,
+    spec=harness-tlon-tool, story=harness-tlon-story, input=harness-tlon-input
 |%
 ::  $named: what a card calls a request's place: nothing for a DM, a
 ::  channel's title and its group's, or the title of the group a ship
@@ -16,30 +16,17 @@
       [%channel channel=@t group=(unit @t)]
       [%group =flag:g title=(unit @t)]
   ==
-::  $order: an owner command: an answer to a request, typed or sent by a
-::  card's button, a listing of the open requests or of the blocked ships,
-::  an unblock, taking back a ship's grant in one place, or reading or
-::  setting owner-listen
+::  $hand: the owner commands the hand carries out: an answer to a
+::  request, typed or sent by a card's button, a listing of the open
+::  requests or of the blocked ships, an unblock, taking back a ship's
+::  grant in one place, or reading or setting owner-listen
 ::
 ::    A button also sends its request's +button-token, so that a stale
-::    card's id, reused by a later request, acts on nothing. An unban holds
-::    its ship, and a revoke its ship and the place it names, if it names
-::    one; either holds ~ when they cannot be read from the text. An
-::    owner-listen holds the switch (%all) or a channel, and the value to
-::    set, if any; ~ when the text is not its grammar.
+::    card's id, reused by a later request, acts on nothing.
 ::
-+$  answer  [id=(unit @t) token=(unit @uv)]
-+$  order
-  $%  [%allow answer]
-      [%reject answer]
-      [%ban answer]
-      [%pending ~]
-      [%banned ~]
-      [%unban who=(unit @p)]
-      [%revoke target=(unit [who=@p where=(unit place:t)])]
-      [%owner-listen act=(unit listen)]
-  ==
-+$  listen  [what=$@(%all nest:c) set=(unit ?)]
++$  hand-name
+  ?(%pending %banned %allow %reject %ban %unban %revoke %owner-listen)
++$  hand  $>(hand-name command:hc)
 ::  +find: the id of the request open for a ship in a place
 ::
 ++  find
@@ -135,117 +122,40 @@
   |=  [[id=@t =approval:t] kept=_approvals]
   ?:  (keep approval)  kept
   (close kept id)
-::  +read-order: the owner command .text is, if it is one
+::  +read-hand: the hand command .text is, or the hand command it names
+::  without reading as one, which is answered with its usage; ~ for any
+::  other text
 ::
-::    A listing takes nothing after its name; text with more is not one.
-::
-++  read-order
+++  read-hand
   |=  text=@t
-  ^-  (unit order)
-  =/  parsed  (parse:command text)
-  ?~  parsed  ~
-  =*  arg  arg.u.parsed
-  ?+  name.u.parsed  ~
-    %allow  `[%allow (read-answer arg)]
-    %reject  `[%reject (read-answer arg)]
-    %ban  `[%ban (read-answer arg)]
-    %pending  ?.(=('' arg) ~ `[%pending ~])
-    %banned  ?.(=('' arg) ~ `[%banned ~])
-    %unban  `[%unban (read-ship arg)]
-    %revoke  `[%revoke (read-revoke arg)]
-    %owner-listen  `[%owner-listen (read-listen arg)]
-  ==
-::  +orders: the commands +read-order reads, each with its arguments and
-::  what it does, as the bot tells people about them
+  ^-  (unit (each hand hand-name))
+  =/  read  (read:parser commands:hc text)
+  ?:  ?=(%| -.read)
+    =/  name  name.p.read
+    ?.  ?=([~ hand-name] name)  ~
+    `[%| u.name]
+  =/  given=command:hc  p.read
+  ?.  ?=(hand given)  ~
+  `[%& given]
+::  +usage: the reply to text that names hand command .name but does not
+::  read as it: OpenClaw's where it has one, else the declared arguments
 ::
-++  orders
-  ^-  (list [name=@tas args=@t does=@t])
-  :~  [%allow '<id>' 'approve a request, giving access where the ship asked']
-      [%reject '<id>' 'decline a request; the ship may ask again']
-      [%ban '<id>' 'decline a request and block the ship that sent it']
-      [%pending '' 'list the open requests and their ids']
-      [%banned '' 'list blocked ships']
-      [%unban '<ship>' 'unblock a ship']
-      [%revoke '<ship> [place]' 'take back a ship\'s access in one place, dm or a channel']
-      :+  %owner-listen  '<channel-nest|all> [on|off]'
-      'show or set whether the owner is heard without a mention, in one channel or in all'
-  ==
-::  +read-answer: the request an answer's .arg names
+++  usage
+  |=  name=hand-name
+  ^-  @t
+  ?:  ?=(%unban name)  unban-usage
+  ?:  ?=(%revoke name)  revoke-usage
+  ?:  ?=(%owner-listen name)  listen-usage
+  (usage:command-json hand-commands:hc name)
+::  +revoke-place: the place a /revoke names as a grant's place, ~ when it
+::  names none
 ::
-::    As OpenClaw reads it: the id is the rest of the text, trimmed, and
-::    none when nothing follows the command; but a token after the id and
-::    one space, as the card's buttons send, is the request's token.
-::
-++  read-answer
-  |=  arg=@t
-  ^-  answer
-  =/  chars  (trip arg)
-  =/  gap  (^find " " chars)
-  =/  token=(unit @uv)  ?~(gap ~ (slaw %uv (crip (slag +(u.gap) chars))))
-  :_  token
-  ?:  =('' arg)  ~
-  ?~  gap  `arg
-  ?~  token  `arg
-  `(crip (scag u.gap chars))
-::  +read-ship: the ship an unban or a revoke names, with or without its sig
-::  and in any case, as OpenClaw reads it
-::
-++  read-ship
-  |=  arg=@t
-  ^-  (unit @p)
-  =/  chars  (cass (trip arg))
-  (slaw %p (crip ?:(=("~" (scag 1 chars)) chars ['~' chars])))
-::  +read-revoke: the ship a revoke names, and the place after it and one
-::  space, if any, as +place-text prints it
-::
-++  read-revoke
-  |=  arg=@t
-  ^-  (unit [who=@p where=(unit place:t)])
-  =/  chars  (trip arg)
-  =/  gap  (^find " " chars)
-  ?~  gap
-    =/  who  (read-ship arg)
-    ?~(who ~ `[u.who ~])
-  =/  who  (read-ship (crip (scag u.gap chars)))
-  ?~  who  ~
-  =/  where  (read-place (crip (slag +(u.gap) chars)))
-  ?~  where  ~
-  `[u.who where]
-::  +read-listen: what an owner-listen's .arg names, the switch or a
-::  channel and then on or off, if anything
-::
-::    The target always comes first, unlike OpenClaw's grammar. `all`, `on`
-::    and `off` are read in any case, as OpenClaw reads them.
-::
-++  read-listen
-  |=  arg=@t
-  ^-  (unit listen)
-  =/  chars  (trip arg)
-  =/  gap  (^find " " chars)
-  =/  target  ?~(gap arg (crip (scag u.gap chars)))
-  =/  set=(unit (unit ?))
-    ?~  gap  `~
-    =/  action  (crip (cass (slag +(u.gap) chars)))
-    ?:  =('on' action)  ``&
-    ?:  =('off' action)  ``|
-    ~
-  ?~  set  ~
-  ?:  =('all' (crip (cass (trip target))))  `[%all u.set]
-  ::  +read-place reads `dm` as a place, but it is no channel.
-  =/  where  (read-place target)
-  ?.  ?=([~ ^] where)  ~
-  `[u.u.where u.set]
-::  +read-place: the place .text names, as +place-text prints it
-::
-++  read-place
-  |=  text=@t
+++  revoke-place
+  |=  where=(unit $@(%dm nest:c))
   ^-  (unit place:t)
-  ?:  =('dm' text)  `~
-  =/  parsed  (rush text nest-rule:dejs:cj)
-  ?~  parsed  ~
-  =/  [kind=@tas host=@p name=@tas]  u.parsed
-  ?.  ?=(?(%chat %diary %heap) kind)  ~
-  ``[kind host name]
+  ?~  where  ~
+  ?@  u.where  `~
+  ``u.where
 ::  +place-text: a grant's place as /revoke takes it, `dm` or the channel's
 ::  nest
 ::
@@ -417,12 +327,7 @@
     %+  weld
       %+  turn  shown
       |=  [id=@t =approval:t where=(unit (list inline:d))]
-      ^-  (list inline:d)
-      =/  ship=inline:d  [%ship who.approval]
-      ?~  where  ~[(rap 3 '  #' id ' - DM from ' ~) ship]
-      ?:  ?=(%group -.topic.approval)
-        [(rap 3 '  #' id ' - Group invite from ' ~) ship ' to ' u.where]
-      [(rap 3 '  #' id ' - Mention in ' ~) (weld u.where `(list inline:d)`~[' by ' ship])]
+      (row (rap 3 '  #' id ' - ' ~) approval where)
     ?:  =(0 more)  ~
     `(list (list inline:d))`~[~[(rap 3 '  and ' (crip (a-co:co more)) ' more.' ~)]]
   =/  lines=(list inline:d)
@@ -432,6 +337,29 @@
   :~  ~[(rap 3 'Pending requests (' (crip (a-co:co total)) '):' ~)]
       ?~(lines ~ t.lines)
       ~['Use /allow, /reject, or /ban with the ID.']
+  ==
+::  +row: what a request asks, as a /pending row words it after .lead, with
+::  the channel or group .where names, ~ for a DM
+::
+++  row
+  |=  [lead=@t =approval:t where=(unit (list inline:d))]
+  ^-  (list inline:d)
+  =/  ship=inline:d  [%ship who.approval]
+  ?~  where  ~[(cat 3 lead 'DM from ') ship]
+  ?:  ?=(%group -.topic.approval)
+    [(cat 3 lead 'Group invite from ') ship ' to ' u.where]
+  [(cat 3 lead 'Mention in ') (weld u.where `(list inline:d)`~[' by ' ship])]
+::  +asked: a request's /pending row as text, without its id, and with the
+::  channel or group named by its id alone, as when its title is unknown
+::
+++  asked
+  |=  =approval:t
+  ^-  @t
+  %-  inlines-to-text:story
+  %^  row  ''  approval
+  ?-  -.topic.approval
+    %place  ?~(place.topic.approval ~ `(channel-label u.place.topic.approval ~))
+    %group  `(group-label flag.topic.approval ~)
   ==
 ::  +divider: a card's Divider component
 ::
@@ -568,8 +496,7 @@
 ::  +unban-usage: OpenClaw's reply to /unban without a ship
 ::
 ++  unban-usage  'Usage: /unban ~ship-name'
-::  +revoke-usage: the reply to /revoke without a ship, or with text after
-::  it that names no place, as /unban's
+::  +revoke-usage: the reply to /revoke text that does not read, as /unban's
 ::
 ++  revoke-usage  'Usage: /revoke ~ship-name'
 ::  +unrevoked: the reply to /revoke of .who that takes nothing back, as

@@ -3,11 +3,12 @@
 ::  Callers must authorize tools and record intent before emitting these cards;
 ::  result handlers in the agent fence late receipts before appending events.
 ::  Sync reads return a result noun; async helpers describe cards, not a loop.
-/-  h=harness
+/-  h=harness, hc=harness-command
 /+  ht=harness-tools, local-mcp=harness-local-mcp,
     calculator=harness-calculate, mcp=harness-mcp, pages=harness-pages,
     tz=harness-timezone, tg=harness-tlon-guide, command=harness-command,
-    ask=harness-tlon-approval, destination=harness-destination
+    ask=harness-tlon-approval, destination=harness-destination,
+    command-json=harness-command-json
 |_  [=bowl:gall mcp-servers=(map mcp-server-id:h mcp-server:h)]
 +$  card  card:agent:gall
 ::  +rehearse-poke: a rehearse_skill tool call becomes a poke to ourselves
@@ -204,9 +205,9 @@
       '\0a\0aThe owner\'s approval commands, which count only in their DM '
       'with the bot:\0a'
       %+  rap  3
-      %+  turn  orders:ask
-      |=  [name=@tas args=@t does=@t]
-      (rap 3 ~['/' name ?:(=('' args) '' (cat 3 ' ' args)) ' — ' does '\0a'])
+      %+  turn  hand-commands:hc
+      |=  =command-entry:hc
+      (cat 3 (line:command-json command-entry) '\0a')
   ==
 ::  +guide-file: the desk file under +root:tg that a guide skill name reads:
 ::  skill.txt for the guide itself, and for a name the guide gives a file,

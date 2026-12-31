@@ -28,8 +28,8 @@
 ::            pokes cross-ship. explicit and ship-class-agnostic; an empty
 ::            set means only local pokes are accepted.
 ::
-+$  state-8
-  $:  %8
++$  state-9
+  $:  %9
       owner=(unit ship)
       bots=(set ship)
       lens=state:v1:sl
@@ -39,12 +39,24 @@
       commands=state:v1:sc
       models=state:v1:sm
   ==
-::  Persisted shapes used only by +on-load migrations. state-7 is the shape
-::  before the models module, state-6 the shape before the commands
-::  mirror, state-4 the shape before the prompt-file projection;
-::  gateway-1 has the notification latch and interaction timestamp, and
-::  gateway-0 omits them.
+::  Persisted shapes used only by +on-load migrations. state-8 is the shape
+::  before commands carried their arguments and weight, state-7 the shape
+::  before the models module, state-6 the shape before the commands mirror,
+::  state-4 the shape before the prompt-file projection; commands-8 is the
+::  commands slice before .args and .weight, gateway-1 has the notification
+::  latch and interaction timestamp, and gateway-0 omits them.
 ::
++$  state-8
+  $:  %8
+      owner=(unit ship)
+      bots=(set ship)
+      lens=state:v1:sl
+      gateway=state:v1:sg
+      automation=state:v1:sa
+      prompts=state:v1:sp
+      commands=commands-8
+      models=state:v1:sm
+  ==
 +$  state-7
   $:  %7
       owner=(unit ship)
@@ -53,7 +65,17 @@
       gateway=state:v1:sg
       automation=state:v1:sa
       prompts=state:v1:sp
-      commands=state:v1:sc
+      commands=commands-8
+  ==
++$  commands-8
+  $:  lists=(map ship (list command-8))
+      rewatch=(map ship [attempt=@ud wake=@da])
+  ==
++$  command-8
+  $:  name=@t
+      description=@t
+      hint=@t
+      owner-only=?
   ==
 +$  state-6
   $:  %6
@@ -137,7 +159,7 @@
       active-window=@dr
   ==
 +$  versioned-state
-  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8)
+  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7 state-8 state-9)
 ::  default cap on first install. conservative against the per-run ceiling:
 ::  3.000 runs * 512KB worst-case = ~1.5GB per bot, while typical runs are far
 ::  smaller. ships wanting more or less can poke %steward-lens-action-1
@@ -145,7 +167,7 @@
 ::
 ++  default-max-runs-per-bot  3.000
 --
-=|  state-8
+=|  state-9
 =*  state  -
 %-  agent:dbug
 %^  verb  |  %warn
@@ -245,7 +267,8 @@
   =?  old  ?=(%5 -.old)  (state-5-to-6 old)
   =?  old  ?=(%6 -.old)  (state-6-to-7 old)
   =?  old  ?=(%7 -.old)  (state-7-to-8 old)
-  ?>  ?=(%8 -.old)
+  =?  old  ?=(%8 -.old)  (state-8-to-9 old)
+  ?>  ?=(%9 -.old)
   =.  state  old
   ::  only a %5 owner can have dropped mirror snapshots for carrying
   ::  MEMORY.md: earlier shapes had no mirror, and anything they migrate
@@ -334,7 +357,7 @@
       gateway.old
       automation.old
       prompts.old
-      *state:v1:sc
+      *commands-8
   ==
 ::  %7 -> %8: the models module arrives with an empty slice. +reconcile
 ::  watches the bots already trusted
@@ -350,6 +373,26 @@
       prompts.old
       commands.old
       *state:v1:sm
+  ==
+::  %8 -> %9: each command gains .args, an empty array until its bot
+::  projects again, and .weight, zero until then
+++  state-8-to-9
+  |=  old=state-8
+  ^-  state-9
+  =/  lists=(map ship commands:v1:sc)
+    %-  ~(run by lists.commands.old)
+    |=  cs=(list command-8)
+    %+  turn  cs
+    |=(c=command-8 `command:v1:sc`[name.c description.c hint.c owner-only.c [%a ~] 0])
+  :*  %9
+      owner.old
+      bots.old
+      lens.old
+      gateway.old
+      automation.old
+      prompts.old
+      [lists rewatch.commands.old]
+      models.old
   ==
 ::  a %0 bot's gateway registered before the liveness claim existed, and
 ::  heartbeats only advertise on an up transition: seed the claim from the
@@ -382,10 +425,12 @@
       =.  owner.state  `owner.action
       ?~  old  cor
       ?:  =(u.old owner.action)  cor
-      ::  every open catalog read is the old owner's, this ship's
-      ::  included, and none may be answered once it is replaced
+      ::  every open catalog and completion read is the old owner's,
+      ::  this ship's included, and none may be answered once it is
+      ::  replaced
       ::
       =.  cor  mo-kick-inquiries:mo-core
+      =.  cor  co-kick-inquiries:co-core
       ?:  =(u.old our.bowl)  cor
       =.  cor  (give %kick ~[/v1/automation/tasks] `u.old)
       =.  cor  (give %kick ~[/v1/prompts/files] `u.old)
@@ -497,8 +542,9 @@
 ::
 ::  watch auth is per-path: the automation, prompts, commands and models
 ::  feeds admit the configured owner cross-ship, a bot's per-request
-::  paths and catalog reads admit only that owner, and every other path,
-::  /v1/commands/lists and /v1/models/entries included, is local-only.
+::  paths, catalog reads and completion reads admit only that owner, and
+::  every other path, /v1/commands/lists and /v1/models/entries
+::  included, is local-only.
 ::
 ++  watch
   |=  =path
@@ -579,6 +625,18 @@
       [%v1 %commands %lists ~]
     ?>  =(src.bowl our.bowl)
     cor
+  ::
+  ::  a client's completion read from one bot (owner side): local only
+  ::
+      [%v1 %commands %completions @ *]
+    ?>  =(src.bowl our.bowl)
+    (co-watch-read:co-core [i.t.t.t t.t.t.t]:path)
+  ::
+  ::  the owner's completion read (bot side): only the configured owner,
+  ::  enforced first in co-watch-inquiry
+  ::
+      [%v1 %commands %inquiry *]
+    (co-watch-inquiry:co-core t.t.t.path)
   ::
       [%v1 %models ~]
     ?>  |(=(src.bowl our.bowl) =(`src.bowl owner.state))
@@ -770,6 +828,18 @@
       [%commands %list @ ~]
     (co-handle-bot-sign:co-core (slav %p i.t.t.wire) sign)
   ::
+  ::  a completion read relayed to one bot (owner side): wire carries the
+  ::  bot and the read's tail
+  ::
+      [%commands %read @ *]
+    (co-handle-read-sign:co-core [i.t.t t.t.t]:wire sign)
+  ::
+  ::  a completion read handed to %harness-tlon (bot side): wire carries
+  ::  the read's tail
+  ::
+      [%commands %hand *]
+    (co-handle-hand-sign:co-core t.t.wire sign)
+  ::
       [%models %entry @ ~]
     (mo-handle-bot-sign:mo-core (slav %p i.t.t.wire) sign)
   ::
@@ -830,13 +900,19 @@
     ==
   ==
 ::
-::  +leave: only a catalog reader's leave does anything. gall has already
-::  taken the leaving subscriber out of sup.bowl
+::  +leave: only a catalog or completion reader's leave does anything.
+::  gall has already taken the leaving subscriber out of sup.bowl
 ::
 ++  leave
   |=  =path
   ^+  cor
   ?+  path  cor
+      [%v1 %commands %completions @ *]
+    (co-leave-read:co-core [i.t.t.t t.t.t.t]:path)
+  ::
+      [%v1 %commands %inquiry *]
+    (co-leave-inquiry:co-core t.t.t.path)
+  ::
       [%v1 %models %catalog @ @ *]
     (mo-leave-read:mo-core [i.t.t.t i.t.t.t.t t.t.t.t.t]:path)
   ==
@@ -3739,6 +3815,10 @@
 ::    republished; local clients follow every change to .lists on
 ::    /v1/commands/lists
 ::
+::    completions relay a local client's read of the values a bot offers
+::    for one argument: the owner watches the bot's steward, which
+::    watches its %harness-tlon
+::
 ++  co-core
   |%
   ++  co-tell
@@ -3752,7 +3832,8 @@
   ::
   ::  v1's limits. an owner with narrower ones drops a bot's whole list,
   ::  so widening any of them needs every mirror refreshed, as
-  ::  +po-refresh-prompts does
+  ::  +po-refresh-prompts does. .args is not read, only its jammed size
+  ::  bounded
   ::
   ++  co-valid
     |=  =commands:v1:sc
@@ -3768,8 +3849,14 @@
             (gte (met 3 description.command) 1)
             (lte (met 3 description.command) 256)
             (lte (met 3 hint.command) 256)
+            (lte (met 3 (jam args.command)) co-args-max)
+            (lte weight.command 1.000)
         ==
     ==
+  ::
+  ::  +co-args-max: the most bytes one command's jammed .args may take
+  ::
+  ++  co-args-max  8.192
   ::
   ++  co-poke-action
     |=  =action:v1:sc
@@ -3834,6 +3921,7 @@
     |=  bot=ship
     ^+  cor
     ?:  =(bot our.bowl)  cor
+    =.  cor  (co-close-reads bot)
     =.  cor  (emit %pass (co-wire bot) %agent [bot %steward] %leave ~)
     =.  rewatch.commands.state  (~(del by rewatch.commands.state) bot)
     ?.  (~(has by lists.commands.state) bot)  cor
@@ -3939,6 +4027,286 @@
     =/  retry  (~(get by rewatch.commands.state.cor) bot)
     ?:  &(?=(^ retry) (gth wake.u.retry now.bowl))  cor
     (co-trust-bot:co-core:cor bot)
+  ::
+  ::  completions
+  ::
+  ::    a read asks a bot for the values it offers for one argument of
+  ::    one of its commands. it is a subscription answered once, and
+  ::    addressed by its tail alone, the same on every hop:
+  ::    <address>/<command>/<sub>.../<index>. a hop's readers of one
+  ::    tail share one watch on the hop below, on a wire built from the
+  ::    tail, and the answer is given to all of them, who are kicked,
+  ::    and the watch below left, in one event. nothing is kept: gall
+  ::    holds the subscriptions
+  ::
+  ::  +co-answer-max: the most bytes an answer's jammed values may take
+  ::
+  ++  co-answer-max  524.288
+  ::
+  ::  +co-valid-tail: an address, 1 to 8 names, then the argument's
+  ::  1-based index. a name cannot start with a digit, so the index is
+  ::  the first numeric segment
+  ::
+  ++  co-valid-tail
+    |=  tail=path
+    ^-  ?
+    ?.  ?=([@ ^] tail)  |
+    =/  address  (slaw %t i.tail)
+    =/  names=path  (snip `path`t.tail)
+    =/  index  (slaw %ud (rear t.tail))
+    ?&  ?=(^ address)
+        (mo-valid-address:mo-core u.address)
+        (gte (lent names) 1)
+        (lte (lent names) 8)
+        %+  levy  names
+        |=  name=@ta
+        &((gte (met 3 name) 1) (lte (met 3 name) 64) ((sane %tas) name))
+        ?=(^ index)
+        (gte u.index 1)
+        (lte u.index 32)
+    ==
+  ::
+  ++  co-valid-answer
+    |=  =answer:v1:sc
+    ^-  ?
+    ?.  ?=(%values -.answer)  &
+    (lte (met 3 (jam values.answer)) co-answer-max)
+  ::
+  ::  the answer goes on .paths, which are then closed
+  ::
+  ++  co-give-answer
+    |=  [paths=(list path) =answer:v1:sc]
+    ^+  cor
+    ?~  paths  cor
+    =.  cor  (give %fact paths %steward-commands-answer-1 !>(answer))
+    (give %kick paths ~)
+  ::
+  ++  co-watched
+    |=  =path
+    ^-  ?
+    (lien ~(val by sup.bowl) |=([ship p=^path] =(p path)))
+  ::
+  ::  owner side
+  ::
+  ++  co-read-path
+    |=  [bot=@ta tail=path]
+    ^-  path
+    [%v1 %commands %completions bot tail]
+  ::
+  ++  co-read-wire
+    |=  [bot=@ta tail=path]
+    ^-  wire
+    [%commands %read bot tail]
+  ::
+  ::  +co-watch-read: relay a local client's read to a bot this ship
+  ::  manages, or join the read already out for its path
+  ::
+  ++  co-watch-read
+    |=  [bot=@ta tail=path]
+    ^+  cor
+    =/  who  (slav %p bot)
+    ?>  |(=(who our.bowl) (~(has in bots.state) who))
+    ?>  (co-valid-tail tail)
+    =/  =wire  (co-read-wire bot tail)
+    ?:  (~(has by wex.bowl) [wire who %steward])  cor
+    =.  cor
+      %:  co-tell  %dbug  'Completion Read Relayed'
+          ~['relaying a completion read to a bot']
+          ~['bot'^s+bot]
+      ==
+    (emit %pass wire %agent [who %steward] %watch (co-inquiry-path tail))
+  ::
+  ::  +co-handle-read-sign: the bot's answer, or why there is none
+  ::
+  ::    a refused watch, or a kick before any answer, is %unavailable at
+  ::    once rather than at the client's deadline
+  ::
+  ++  co-handle-read-sign
+    |=  [[bot=@ta tail=path] =sign:agent:gall]
+    ^+  cor
+    =/  who  (slav %p bot)
+    =/  props=log-data:v1:lg  ~['bot'^s+bot]
+    =/  read=path  (co-read-path bot tail)
+    ?+  -.sign  cor
+        %watch-ack
+      ?~  p.sign  cor
+      =.  cor
+        %:  co-fail  %info  'Completion Watch Nacked'
+            ~['the bot did not take a completion read']  u.p.sign  props
+        ==
+      (co-give-answer ~[read] [%error %unavailable])
+    ::
+        %kick
+      =.  cor
+        %:  co-tell  %info  'Completion Read Kicked'
+            ~['the bot closed a completion read before answering']  props
+        ==
+      (co-give-answer ~[read] [%error %unavailable])
+    ::
+        %fact
+      ?>  ?=(%steward-commands-answer-1 p.cage.sign)
+      =+  !<(=answer:v1:sc q.cage.sign)
+      =/  valid  (co-valid-answer answer)
+      =?  cor  !valid
+        %:  co-tell  %warn  'Completion Rejected'
+            ~['a bot\'s completion answer is over the size limit']  props
+        ==
+      =.  cor  (co-give-answer ~[read] ?:(valid answer [%error %invalid]))
+      (emit %pass (co-read-wire bot tail) %agent [who %steward] %leave ~)
+    ==
+  ::
+  ::  the last reader to leave gives the read up
+  ::
+  ++  co-leave-read
+    |=  [bot=@ta tail=path]
+    ^+  cor
+    ?:  (co-watched (co-read-path bot tail))  cor
+    =/  who  (slav %p bot)
+    =/  =wire  (co-read-wire bot tail)
+    ?.  (~(has by wex.bowl) [wire who %steward])  cor
+    (emit %pass wire %agent [who %steward] %leave ~)
+  ::
+  ::  +co-handle-read-sign does not check trust, so leaving the watch is
+  ::  what keeps an untrusted bot's answer from its readers, who are
+  ::  answered %unavailable at once
+  ::
+  ++  co-close-reads
+    |=  bot=ship
+    ^+  cor
+    =/  reads=(list [bot=@ta tail=path])
+      %~  tap  in
+      %-  silt
+      %+  murn  ~(val by sup.bowl)
+      |=  [=ship =path]
+      ^-  (unit [bot=@ta tail=^path])
+      ?.  ?=([%v1 %commands %completions @ *] path)  ~
+      ?.  =(`bot (slaw %p i.t.t.t.path))  ~
+      `[i.t.t.t t.t.t.t]:path
+    %+  roll  reads
+    |=  [read=[bot=@ta tail=path] =_cor]
+    =.  cor
+      (co-give-answer:co-core:cor ~[(co-read-path read)] [%error %unavailable])
+    =/  =wire  (co-read-wire read)
+    ?.  (~(has by wex.bowl) [wire bot %steward])  cor
+    (emit:cor %pass wire %agent [bot %steward] %leave ~)
+  ::
+  ::  bot side
+  ::
+  ++  co-inquiry-path
+    |=  tail=path
+    ^-  path
+    [%v1 %commands %inquiry tail]
+  ::
+  ++  co-hand-wire
+    |=  tail=path
+    ^-  wire
+    [%commands %hand tail]
+  ::
+  ::  +co-watch-inquiry: hand the owner's read to the bot runtime, or
+  ::  answer why not
+  ::
+  ::    the watcher must be the configured owner, checked before anything
+  ::    else. at most 16 reads are open at once; gall has already put the
+  ::    new one in sup.bowl, so the count includes it. gall queues a watch
+  ::    on an agent that has not started, so one not running is checked
+  ::    for first, and the read is then answered %unavailable at once
+  ::
+  ++  co-watch-inquiry
+    |=  tail=path
+    ^+  cor
+    =/  own  owner.state
+    ?>  ?&(?=(^ own) =(src.bowl u.own))
+    ?>  (co-valid-tail tail)
+    ?>  %+  lte
+          %-  lent
+          %+  skim  ~(val by sup.bowl)
+          |=([ship =path] ?=([%v1 %commands %inquiry *] path))
+        16
+    =/  props=log-data:v1:lg  ~['requester'^s+(scot %p src.bowl)]
+    ?.  .^(? %gu /(scot %p our.bowl)/harness-tlon/(scot %da now.bowl)/$)
+      =.  cor
+        %:  co-tell  %info  'Completions Unavailable'
+            ~['no bot runtime to take a completion read']  props
+        ==
+      (co-give-answer ~[(co-inquiry-path tail)] [%error %unavailable])
+    =/  =wire  (co-hand-wire tail)
+    ?:  (~(has by wex.bowl) [wire our.bowl %harness-tlon])  cor
+    =.  cor
+      %:  co-tell  %dbug  'Completion Dispatched'
+          ~['handing a completion read to the bot runtime']  props
+      ==
+    %-  emit
+    :*  %pass  wire  %agent  [our.bowl %harness-tlon]
+        %watch  [%completions (scot %p src.bowl) tail]
+    ==
+  ::
+  ::  +co-handle-hand-sign: the bot runtime's values, or why there are
+  ::  none
+  ::
+  ::    the runtime refuses a read by nacking it and gives up by kicking
+  ::    it. its values are carried unread, bounded only in size
+  ::
+  ++  co-handle-hand-sign
+    |=  [tail=path =sign:agent:gall]
+    ^+  cor
+    =/  inquiry=path  (co-inquiry-path tail)
+    ?+  -.sign  cor
+        %watch-ack
+      ?~  p.sign  cor
+      =.  cor
+        %:  co-fail  %info  'Completion Hand Nacked'
+            ~['the bot runtime refused a completion read']  u.p.sign  ~
+        ==
+      (co-give-answer ~[inquiry] [%error %unavailable])
+    ::
+        %kick
+      =.  cor
+        %:  co-tell  %info  'Completion Hand Kicked'
+            ~['the bot runtime closed a completion read before answering']  ~
+        ==
+      (co-give-answer ~[inquiry] [%error %unavailable])
+    ::
+        %fact
+      ?>  ?=(%json p.cage.sign)
+      =/  =answer:v1:sc  [%values !<(json q.cage.sign)]
+      =/  valid  (co-valid-answer answer)
+      =?  cor  !valid
+        %:  co-tell  %warn  'Completion Reply Rejected'
+            ~['the bot runtime\'s completion answer is over the size limit']  ~
+        ==
+      =.  cor  (co-give-answer ~[inquiry] ?:(valid answer [%error %invalid]))
+      (emit %pass (co-hand-wire tail) %agent [our.bowl %harness-tlon] %leave ~)
+    ==
+  ::
+  ::  the owner's leave gives the read up once no watcher remains
+  ::
+  ++  co-leave-inquiry
+    |=  tail=path
+    ^+  cor
+    ?:  (co-watched (co-inquiry-path tail))  cor
+    =/  =wire  (co-hand-wire tail)
+    ?.  (~(has by wex.bowl) [wire our.bowl %harness-tlon])  cor
+    (emit %pass wire %agent [our.bowl %harness-tlon] %leave ~)
+  ::
+  ::  a new owner closes every read still open, so no answer reaches the
+  ::  owner it replaced
+  ::
+  ++  co-kick-inquiries
+    ^+  cor
+    =/  paths=(list path)
+      %~  tap  in
+      %-  silt
+      %+  murn  ~(val by sup.bowl)
+      |=  [ship =path]
+      ^-  (unit ^path)
+      ?.(?=([%v1 %commands %inquiry *] path) ~ `path)
+    =?  cor  ?=(^ paths)  (give %kick paths ~)
+    %-  emil
+    %+  murn  ~(tap in ~(key by wex.bowl))
+    |=  [=wire =ship =term]
+    ^-  (unit card)
+    ?.  &(=(our.bowl ship) =(%harness-tlon term) ?=([%commands %hand *] wire))  ~
+    `[%pass wire %agent [ship term] %leave ~]
   --
 ::  |mo-core: models module
 ::

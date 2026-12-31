@@ -9,7 +9,7 @@
 /-  hosted=harness-hosted
 /-  pv=harness-proactivity, chat=chat-ver, d=story
 /-  steward, steward-gateway, steward-lens, sa=steward-automation, deputy=steward-deputy
-/-  steward-commands, sm=steward-models
+/-  steward-commands, sm=steward-models, hc=harness-command
 /+  default-agent, dbug, p=harness-tlon-policy,
     continuity=harness-tlon-continuity, io=harness-tlon-io,
     publication=harness-tlon-publication, profile=harness-tlon-profile,
@@ -29,6 +29,7 @@
 /+  hook-tool=harness-tlon-hook-tool, owner-tool=harness-tlon-owner-tool
 /+  owner-confirm=harness-tlon-owner-confirm
 /+  command=harness-command, tlon-commands=harness-tlon-commands
+/+  parser=harness-command-parser, command-json=harness-command-json
 /+  hl=harness, failure=harness-failure
 /+  notes-migration=harness-tlon-notes-migration
 /+  membership=harness-tlon-membership
@@ -157,13 +158,20 @@
     |=  =path
     ?>  =(our.bowl src.bowl)
     ?:  ?=([%hosted @ ~] path)  `this
+    ?:  ?=([%completions *] path)
+      =^  cards  state  abet:(completion-watch:due path)
+      [cards this]
     ?.  ?=([%tools @ ~] path)  (on-watch:def path)
     =/  receipt  (~(get by tool-receipts) (slav %uv i.t.path))
     ?~  receipt  `this
     ?:  =(%sending stage.u.receipt)  `this
     [~[[%give %fact ~[path] %noun !>(body.u.receipt)]] this]
   ::
-  ++  on-leave  |=(path `this)
+  ++  on-leave
+    |=  =path
+    ?.  ?=([%completions *] path)  `this
+    =^  cards  state  abet:(completion-left:cor path)
+    [cards this]
   ::
   ++  on-peek
     |=  =path
@@ -1487,6 +1495,98 @@
       %steward-models-reply-1
       !>(`reply:v1:sm`[id token catalog])
   ==
+::
+::  +completion-watch: the values of the live argument a local watch on
+::  /completions/<requester>/<address>/<command>/<sub>.../<index> names,
+::  for the conversation at <address>. Only the owner may read them, as
+::  the models, and a path that names no live argument crashes, which
+::  refuses the watch. The hand's own commands are answered at once; the
+::  head's are read from the head under the watch's path, which a second
+::  watch on the path joins.
+::
+++  completion-watch
+  |=  =path
+  ^+  cor
+  ?>  ?=([%completions @ @ @ @ *] path)
+  ?>  =(`(slav %p i.t.path) owner.policy)
+  ?>  enabled.policy
+  =/  to  (need (place:automation-lib (slav %t i.t.t.path)))
+  =/  names  ;;((list @tas) (snip `(list @ta)`t.t.t.path))
+  =/  index  (slav %ud (rear t.t.t.path))
+  =/  entry  (addressed:command-json commands:hc names index)
+  ?>  &(?=(^ entry) live.u.entry ?=(^ names))
+  ?:  (lien hand-commands:hc |=(=command-entry:hc =(name.command-entry i.names)))
+    (emil (completion-answer path (hand-completions names index)))
+  ?>  head-live
+  ?:  (~(has by wex.bowl) path our.bowl %harness)  cor
+  =/  [sid=@t *]  (lane-for to)
+  %-  emit
+  [%pass path %agent [our.bowl %harness] %watch [%completions (@ta sid) t.t.t.path]]
+::  +hand-completions: the values of a live argument of the hand's own
+::  commands
+::
+++  hand-completions
+  |=  [names=(list @tas) index=@ud]
+  ^-  completions:hc
+  =/  ships
+    |=  held=(set @p)
+    (turn (sort ~(tap in held) lth) |=(who=@p `completion:hc`[[%ship who] '']))
+  ?+    [names index]  ~|([%no-completion-source names index] !!)
+      ?([[%allow ~] %1] [[%reject ~] %1] [[%ban ~] %1])
+    %+  turn  (oldest:ask approvals)
+    |=([id=@t =approval:t] `completion:hc`[[%word id] (asked:ask approval)])
+  ::
+    [[%unban ~] %1]  (ships blocked-ships:messenger)
+  ::
+      [[%revoke ~] %1]
+    %-  ships
+    %+  roll  ~(val by channel-grants.policy)
+    |=([held=(set @p) all=_dm-grants.policy] (~(uni in all) held))
+  ==
+::  The most values one answer carries.
+::
+++  completion-limit  1.024
+::  A completion watch's one answer, after which it ends.
+::
+++  completion-answer
+  |=  [=path values=completions:hc]
+  ^-  (list card)
+  :~  [%give %fact ~[path] %json !>((completions:command-json (scag completion-limit values)))]
+      [%give %kick ~[path] ~]
+  ==
+::  +agent-completion: the head's answer to the read the watches on the
+::  wire's path wait on. Values are their answer; the head's reason for
+::  none, its refusal or a kick without an answer ends them with none.
+::
+++  agent-completion
+  |=  [=wire =sign:agent:gall]
+  ^+  cor
+  =/  leave=card  [%pass wire %agent [our.bowl %harness] %leave ~]
+  =/  none=card  [%give %kick ~[wire] ~]
+  ?+    -.sign  cor
+      %kick  (emit none)
+  ::
+      %watch-ack
+    ?~  p.sign  cor
+    %-  (slog 'harness-tlon: head refused a completion read' u.p.sign)
+    (emit none)
+  ::
+      %fact
+    =/  answer  !<((each completions:hc @t) q.cage.sign)
+    ?-  -.answer
+      %&  (emil (snoc (completion-answer wire p.answer) leave))
+      %|  (emil ~[none leave])
+    ==
+  ==
+::  +completion-left: a watch on .path left; the head's read for it goes
+::  when no watch on .path is left
+::
+++  completion-left
+  |=  =path
+  ^+  cor
+  ?:  (lien ~(val by sup.bowl) |=([* watched=^path] =(watched path)))  cor
+  ?.  (~(has by wex.bowl) path our.bowl %harness)  cor
+  (emit [%pass path %agent [our.bowl %harness] %leave ~])
 ::
 ++  refresh-peers
   ^+  cor
@@ -4509,6 +4609,7 @@
     [%steward %models %edit @ @ ~]  (agent-model-edit wire sign)
     [%steward %models %catalog ~]  (agent-steward-catalog wire sign)
     [%steward %models %read @ @ ~]  (agent-model-catalog wire sign)
+    [%completions *]  (agent-completion wire sign)
     [%lens %events ~]  (agent-lens-events wire sign)
     [%lens %send @ @ @ ~]  (agent-lens-send wire sign)
     [%channel-join @ @ @ ~]  (agent-channel-join wire sign)
@@ -5221,7 +5322,7 @@
     ::  Text the head parses as a command stays as written, so it still runs.
     ::  Anything else, a path included, reaches the model with its speaker.
     =/  text
-      ?^  (parse:command text.input.u.job)  text.input.u.job
+      ?^  (slashed:parser text.input.u.job)  text.input.u.job
       =/  name  (nickname:messenger actor.input.u.job)
       (attribute:input actor.input.u.job name to.input.u.job text.input.u.job)
     [%observe binding.route event.input.u.job (scot %p actor.input.u.job) text]
@@ -5639,7 +5740,7 @@
   ^-  ?
   =/  order  (approval-order event)
   ?~  order  |
-  ?.  ?=(%allow -.order.u.order)  &
+  ?.  ?=([%& %allow *] order.u.order)  &
   ?=(~ (allow-to event))
 ::  +frontier-open: whether a frontier event targeting .to can be admitted now
 ::
@@ -5687,9 +5788,10 @@
   ^-  (unit destination:t)
   =/  order  (approval-order event)
   ?~  order  ~
-  ?.  ?=(%allow -.order.u.order)  ~
+  =/  given  order.u.order
+  ?.  ?=([%& %allow *] given)  ~
   ?.  (actor-owner who.u.order)  ~
-  =/  found  (pick:ask (live:ask approvals now.bowl) [id token]:order.u.order)
+  =/  found  (pick:ask (live:ask approvals now.bowl) [id token]:answer.p.given)
   ?~  found  ~
   ::  A group request hands on nothing.
   ?.  ?=(%place -.topic.approval.u.found)  ~
@@ -6064,10 +6166,10 @@
   ::  pointer to the DM instead, outside a turn, and changes nothing,
   ::  whoever wrote it. The cursor admits each post once, so it gets one.
   ::  It is noted as the job would have been, so it counts in a bot run.
-  =/  parsed  ?.(?=(%channel -.to.u.input) ~ (parse:command text.u.input))
-  ?:  &(?=(^ parsed) (~(has in dm-only:ask) name.u.parsed))
+  =/  named  ?.(?=(%channel -.to.u.input) ~ (slashed:parser text.u.input))
+  ?:  &(?=(^ named) (~(has in dm-only:ask) u.named))
     =.  cor  (note kind actor.u.input (address:p to.u.input) event.u.input)
-    (answer-story to.u.input (dm-pointer:ask name.u.parsed))
+    (answer-story to.u.input (dm-pointer:ask u.named))
   (enqueue kind u.input)
 ::  +enqueue: make .input a job, noted in the feed as .kind, and bind it or
 ::  set its conversation's route up
@@ -6093,7 +6195,7 @@
       ?:  ?&  live-add
               =(~ prior)
               !=('reaction' kind)
-              ?=(~ (parse:command text.input))
+              ?=(~ (slashed:parser text.input))
               !(~(has by computing) (context:presence to.input))
           ==
         =.  cor  (sync-presence ledger)
@@ -6356,7 +6458,8 @@
     ?~  owner.policy.engine  (decline-group:engine flag.topic.approval)
     (decline-request:engine %expire id approval [%dm u.owner.policy.engine ~])
   ==
-::  +approval-order: an approval command in a DM, and its author
+::  +approval-order: an approval command in a DM, or the one it names
+::  without reading as it, and its author
 ::
 ::    Only a DM: the network authenticates a DM's author, while a channel
 ::    post's is whatever the channel's host reports, so in a channel the
@@ -6366,7 +6469,7 @@
 ::
 ++  approval-order
   |=  event=incoming-event:v8:a
-  ^-  (unit [who=@p =order:ask])
+  ^-  (unit [who=@p order=(each hand:ask hand-name:ask)])
   =/  said=(unit [who=@p content=story:v9:dv])
     ?+  -.event  ~
       %dm-post  ?.(?=(%ship -.whom.event) ~ `[p.id.key.event content.event])
@@ -6376,15 +6479,16 @@
   ?:  =(our.bowl who.u.said)  ~
   ::  A command shown as code or quoted is talked about, not given.
   ?:  (quoted:story content.u.said)  ~
-  =/  order  (read-order:ask (story-to-text:story content.u.said))
+  =/  order  (read-hand:ask (story-to-text:story content.u.said))
   ?~(order ~ `[who.u.said u.order])
 ::  +carry-order: carry out the owner's approval command, answering in the
-::  DM it came from
+::  DM it came from; text that names one without reading as it gets the
+::  command's usage
 ::
 ::    Anyone else's is dropped unanswered.
 ::
 ++  carry-order
-  |=  [who=@p =order:ask event=incoming-event:v8:a]
+  |=  [who=@p order=(each hand:ask hand-name:ask) event=incoming-event:v8:a]
   ^+  cor
   ?.  (actor-owner who)  cor
   =/  heard  (normalize-owned:p our.bowl now.bowl policy event actor-owner)
@@ -6395,17 +6499,15 @@
   ::  catch-up reaches here before anything expires it. Expiring it here
   ::  instead could decline a DM after an accept this event already sent.
   =/  live  (live:ask approvals now.bowl)
-  ?:  ?=(%pending -.order)  (list-pending to live)
-  ?:  ?=(%banned -.order)  (answer-order to (blocked-text:ask blocked-ships:messenger))
-  ?:  ?=(%unban -.order)
-    ?~  who.order  (answer-order to unban-usage:ask)
-    (unban u.who.order to)
-  ?:  ?=(%revoke -.order)
-    ?~  target.order  (answer-order to revoke-usage:ask)
-    (revoke who.u.target.order where.u.target.order to)
-  ?:  ?=(%owner-listen -.order)
-    ?~  act.order  (answer-order to listen-usage:ask)
-    =/  [what=$@(%all nest:dv) set=(unit ?)]  u.act.order
+  ?:  ?=(%| -.order)  (answer-order to (usage:ask p.order))
+  =/  given  p.order
+  ?:  ?=(%pending -.given)  (list-pending to live)
+  ?:  ?=(%banned -.given)  (answer-order to (blocked-text:ask blocked-ships:messenger))
+  ?:  ?=(%unban -.given)  (unban who.given to)
+  ?:  ?=(%revoke -.given)  (revoke who.given (revoke-place:ask where.given) to)
+  ?:  ?=(%owner-listen -.given)
+    =/  what  what.given
+    =/  set  set.given
     ::  A settings save that changes the same fields moves the same cutoffs
     ::  and ends the same work.
     ?@  what
@@ -6422,18 +6524,18 @@
     ==
   ::  Among several, a bare command could act on a request the owner did
   ::  not mean, so it lists them instead.
-  ?:  &(?=(~ id.order) (gth ~(wyt by by-id.live) 1))
+  ?:  &(?=(~ id.answer.given) (gth ~(wyt by by-id.live) 1))
     (answer-story to (choices:ask live))
-  =/  found  (pick:ask live [id token]:order)
-  ?~  found  (answer-order to (unknown:ask id.order))
+  =/  found  (pick:ask live [id token]:answer.given)
+  ?~  found  (answer-order to (unknown:ask id.answer.given))
   =/  [id=@t =approval:t]  u.found
   =/  address  (address:ask approval)
   ::  An answer %groups has yet to acknowledge settles the request; another
   ::  sent meanwhile would act on it twice.
   ?:  (~(has in busy.approvals) id)  (answer-order to (in-flight:ask id))
-  ?:  ?=(%group -.topic.approval)  (carry-group -.order id approval to)
+  ?:  ?=(%group -.topic.approval)  (carry-group -.given id approval to)
   =/  =place:t  place.topic.approval
-  ?-    -.order
+  ?-    -.given
       %allow
     ::  The cutoff the request's attempts were judged by, before the grant
     ::  moves it.

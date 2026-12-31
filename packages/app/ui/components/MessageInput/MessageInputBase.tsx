@@ -17,10 +17,13 @@ import {
   useTheme,
 } from 'tamagui';
 
+import type { BotCommandValuesSource } from '../../../features/botCommands/useBotCommandValues';
 import { useAttachmentContext } from '../../contexts/attachment';
 import { useConversationScrollToBottomControl } from '../../contexts/scroll';
 import { MentionOption } from '../BareChatInput/useMentions';
 import {
+  type SlashCommandArgumentCandidate,
+  type SlashCommandArgumentCompletion,
   type SlashCommandManifest,
   type SlashCommandOption,
 } from '../BareChatInput/useSlashCommands';
@@ -72,6 +75,11 @@ export interface MessageInputProps {
   // When present, the input offers bot slash commands. Consumers that omit it
   // (e.g. threads via PostScreenView) get no slash commands.
   slashCommandManifest?: SlashCommandManifest | null;
+  // Off, a command's arguments are not completed; its name still is.
+  // Defaults to on.
+  completeSlashCommandArguments?: boolean;
+  // Where the values of a command's live arguments are read from.
+  slashCommandValuesSource?: BotCommandValuesSource | null;
   beforeSend?: ReactNode;
   // A bot chat's model, as a caption under the text. Hidden while editing.
   modelTrigger?: ComposerModelTriggerConfig;
@@ -121,8 +129,12 @@ export const MessageInputContainer = memo(
     mentionText,
     mentionOptions,
     slashCommandOptions = [],
+    slashCommandQuery = '',
+    slashCommandArgument,
+    slashCommandArgumentCommand,
     onSelectMention,
     onSelectSlashCommand,
+    onSelectSlashCommandArgument,
     onDismissMentions,
     onDismissSlashCommands,
     isEditing = false,
@@ -152,8 +164,17 @@ export const MessageInputContainer = memo(
     mentionText?: string;
     mentionOptions: MentionOption[];
     slashCommandOptions?: SlashCommandOption[];
+    // What is typed after the slash; slashCommandOptions are its matches.
+    slashCommandQuery?: string;
+    // The argument being typed after a command's name, when it has any.
+    slashCommandArgument?: SlashCommandArgumentCompletion | null;
+    // The command that argument belongs to.
+    slashCommandArgumentCommand?: SlashCommandOption | null;
     onSelectMention: (option: MentionOption) => void;
     onSelectSlashCommand?: (option: SlashCommandOption) => void;
+    onSelectSlashCommandArgument?: (
+      candidate: SlashCommandArgumentCandidate
+    ) => void;
     onDismissMentions?: () => void;
     onDismissSlashCommands?: () => void;
     isEditing?: boolean;
@@ -258,7 +279,11 @@ export const MessageInputContainer = memo(
             inputBarHeight={measuredInputHeight}
             isSlashCommandModeActive={isSlashCommandModeActive}
             options={slashCommandOptions}
+            query={slashCommandQuery}
+            argument={slashCommandArgument}
+            argumentCommand={slashCommandArgumentCommand}
             onSelectSlashCommand={onSelectSlashCommand}
+            onSelectArgument={onSelectSlashCommandArgument}
             onDismiss={onDismissSlashCommands}
             ref={slashCommandRef}
           />

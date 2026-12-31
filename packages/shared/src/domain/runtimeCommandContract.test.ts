@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { harnessCommands } from '../test/harnessCommandsFixture';
+
 import {
   type BotAgentType,
   RUNTIME_COMMANDS,
@@ -152,3 +154,19 @@ describe.each(ENGAGEMENT_FIXTURES)(
     });
   }
 );
+
+// The completion tests run on a hand-written copy of the published list. It
+// must say what Harness says, or they test arguments no bot declares.
+describe('harness completion fixture', () => {
+  it('declares each command, its arguments and its weight as Harness publishes them', () => {
+    const published: StewardCommand[] = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, HARNESS_PUBLISHED), 'utf8')
+    );
+    const declared = ({ name, args, weight }: StewardCommand) => ({
+      name,
+      args,
+      weight,
+    });
+    expect(harnessCommands.map(declared)).toEqual(published.map(declared));
+  });
+});

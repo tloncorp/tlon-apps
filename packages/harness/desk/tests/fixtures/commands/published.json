@@ -2,114 +2,630 @@
   {
     "name": "help",
     "description": "List conversation commands",
-    "ownerOnly": false
+    "ownerOnly": false,
+    "weight": 7,
+    "args": []
   },
   {
     "name": "status",
     "description": "Show model, tool grants and token usage",
-    "ownerOnly": false
+    "ownerOnly": false,
+    "weight": 6,
+    "args": []
   },
   {
     "name": "model",
     "description": "Show or change model and provider",
-    "hint": "model-id | provider/model-id | openrouter/vendor/model-id | default | default all | default all confirm",
-    "ownerOnly": false
+    "hint": "[list|default [all [confirm]]|model or provider/model]",
+    "ownerOnly": false,
+    "weight": 5,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "list"
+            },
+            {
+              "cmd": [
+                {
+                  "name": "default",
+                  "description": "Follow the default model, including later changes",
+                  "args": [
+                    {
+                      "type": {
+                        "cmd": [
+                          {
+                            "name": "all",
+                            "description": "Preview putting every conversation back on the default",
+                            "args": [
+                              {
+                                "type": {
+                                  "tell": "confirm"
+                                },
+                                "help": "apply it",
+                                "optional": true
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "help": "every conversation",
+                      "optional": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "word"
+          ]
+        },
+        "help": "model or provider/model",
+        "optional": true,
+        "live": true
+      }
+    ]
   },
   {
     "name": "models",
     "description": "List connected providers or a provider's models",
-    "hint": "[provider] [page|all]",
-    "ownerOnly": true
+    "hint": "[provider] [all|page]",
+    "ownerOnly": true,
+    "weight": 4,
+    "args": [
+      {
+        "type": "word",
+        "help": "provider",
+        "optional": true,
+        "live": true
+      },
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "all"
+            },
+            "numb"
+          ]
+        },
+        "help": "page",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "name": "zdr",
+    "description": "Show or set zero data retention routing",
+    "hint": "[on|off]",
+    "ownerOnly": false,
+    "weight": 0,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "on"
+            },
+            {
+              "tell": "off"
+            }
+          ]
+        },
+        "help": "switch",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "context",
     "description": "Inspect or change the working window",
     "hint": "[long|default]",
-    "ownerOnly": false
+    "ownerOnly": false,
+    "weight": 3,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "long"
+            },
+            {
+              "tell": "default"
+            }
+          ]
+        },
+        "help": "window",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "compact",
     "description": "Summarize older exchanges using the current provider",
-    "ownerOnly": true
+    "ownerOnly": true,
+    "weight": 2,
+    "args": []
   },
   {
     "name": "new",
     "description": "Start a fresh session; settings and history are kept",
-    "ownerOnly": true
+    "ownerOnly": true,
+    "weight": 1,
+    "args": []
   },
   {
     "name": "memory",
     "description": "Inspect or control shared memory",
-    "hint": "[query|on|off]",
-    "ownerOnly": false
+    "hint": "[on|off|switch or query]",
+    "ownerOnly": false,
+    "weight": 0,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "on"
+            },
+            {
+              "tell": "off"
+            },
+            "line"
+          ]
+        },
+        "help": "switch or query",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "remember",
     "description": "Save or replace a shared memory",
-    "hint": "name text",
-    "ownerOnly": true
+    "hint": "<name> <text>",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "word",
+        "help": "name",
+        "optional": false
+      },
+      {
+        "type": "line",
+        "help": "text",
+        "optional": false
+      }
+    ]
   },
   {
     "name": "forget",
     "description": "Forget a memory without erasing source history",
-    "hint": "name",
-    "ownerOnly": true
+    "hint": "<name>",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "word",
+        "help": "name",
+        "optional": false,
+        "live": true
+      }
+    ]
   },
   {
     "name": "work",
     "description": "Read work or prepare a human-confirmed change",
-    "hint": "action JSON | confirm id | reject id | result id",
-    "ownerOnly": false
+    "hint": "[action] [JSON for a Workspace action]",
+    "ownerOnly": false,
+    "weight": 0,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "cmd": [
+                {
+                  "name": "help",
+                  "description": "Explain the work commands",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "topic",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "projects",
+                  "description": "List projects",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "all, or a JSON filter",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "project",
+                  "description": "Open a project",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "project",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "tasks",
+                  "description": "List tasks",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "all, or a JSON filter",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "task",
+                  "description": "Open a task",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "task",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "proposals",
+                  "description": "List drafts waiting for review",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "JSON filter",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "proposal",
+                  "description": "Open a draft",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "draft",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "artifact",
+                  "description": "Read a saved document",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "document",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "project-new",
+                  "description": "Create a project",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "title",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "task-new",
+                  "description": "Create a task",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "title",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "task-send",
+                  "description": "Prepare sending a task's result here",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "task",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "finish",
+                  "description": "Mark a task complete",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "task",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "more",
+                  "description": "Show a task's other actions",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "task",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "accept",
+                  "description": "Accept a draft",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "draft",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "decline",
+                  "description": "Decline a draft",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "draft",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "result",
+                  "description": "Show a prepared change or its receipt",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "request",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "confirm",
+                  "description": "Carry out a prepared change",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "request",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "reject",
+                  "description": "Cancel a prepared change",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "request",
+                      "optional": true
+                    }
+                  ]
+                },
+                {
+                  "name": "details",
+                  "description": "Show a prepared change in full",
+                  "args": [
+                    {
+                      "type": "line",
+                      "help": "request",
+                      "optional": true
+                    }
+                  ]
+                }
+              ]
+            },
+            "word"
+          ]
+        },
+        "help": "action",
+        "optional": true
+      },
+      {
+        "type": "line",
+        "help": "JSON for a Workspace action",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "name": "proactive",
+    "description": "Show or set unprompted messages in your DM",
+    "hint": "[on|off]",
+    "ownerOnly": false,
+    "weight": 0,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "on"
+            },
+            {
+              "tell": "off"
+            }
+          ]
+        },
+        "help": "switch",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "stop",
     "description": "Cancel current and queued work",
-    "ownerOnly": false
-  },
-  {
-    "name": "allow",
-    "description": "Approve a request, giving access where the ship asked",
-    "hint": "<id>",
-    "ownerOnly": true
-  },
-  {
-    "name": "reject",
-    "description": "Decline a request; the ship may ask again",
-    "hint": "<id>",
-    "ownerOnly": true
-  },
-  {
-    "name": "ban",
-    "description": "Decline a request and block the ship that sent it",
-    "hint": "<id>",
-    "ownerOnly": true
+    "ownerOnly": false,
+    "weight": 0,
+    "args": []
   },
   {
     "name": "pending",
     "description": "List the open requests and their ids",
-    "ownerOnly": true
+    "ownerOnly": true,
+    "weight": 0,
+    "args": []
   },
   {
     "name": "banned",
     "description": "List blocked ships",
-    "ownerOnly": true
+    "ownerOnly": true,
+    "weight": 0,
+    "args": []
+  },
+  {
+    "name": "allow",
+    "description": "Approve a request, giving access where the ship asked",
+    "hint": "[request id] [button token]",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "word",
+        "help": "request id",
+        "optional": true,
+        "live": true
+      },
+      {
+        "type": "word",
+        "help": "button token",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "name": "reject",
+    "description": "Decline a request; the ship may ask again",
+    "hint": "[request id] [button token]",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "word",
+        "help": "request id",
+        "optional": true,
+        "live": true
+      },
+      {
+        "type": "word",
+        "help": "button token",
+        "optional": true
+      }
+    ]
+  },
+  {
+    "name": "ban",
+    "description": "Decline a request and block the ship that sent it",
+    "hint": "[request id] [button token]",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "word",
+        "help": "request id",
+        "optional": true,
+        "live": true
+      },
+      {
+        "type": "word",
+        "help": "button token",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "unban",
     "description": "Unblock a ship",
     "hint": "<ship>",
-    "ownerOnly": true
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "ship",
+        "help": "ship",
+        "optional": false,
+        "live": true
+      }
+    ]
   },
   {
     "name": "revoke",
     "description": "Take back a ship's access in one place, dm or a channel",
-    "hint": "<ship> [place]",
-    "ownerOnly": true
+    "hint": "<ship> [dm|dm or channel nest]",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": "ship",
+        "help": "ship",
+        "optional": false,
+        "live": true
+      },
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "dm"
+            },
+            "word"
+          ]
+        },
+        "help": "dm or channel nest",
+        "optional": true
+      }
+    ]
   },
   {
     "name": "owner-listen",
-    "description": "Show or set whether the owner is heard without a mention, in one channel or in all",
-    "hint": "<channel-nest|all> [on|off]",
-    "ownerOnly": true
+    "description": "Show or set whether the owner is heard without a mention",
+    "hint": "<all|channel nest> [on|off]",
+    "ownerOnly": true,
+    "weight": 0,
+    "args": [
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "all"
+            },
+            "word"
+          ]
+        },
+        "help": "channel nest",
+        "optional": false
+      },
+      {
+        "type": {
+          "fork": [
+            {
+              "tell": "on"
+            },
+            {
+              "tell": "off"
+            }
+          ]
+        },
+        "help": "switch",
+        "optional": true
+      }
+    ]
   }
 ]

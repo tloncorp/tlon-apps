@@ -6,7 +6,8 @@
 ++  enjs
   =,  enjs:format
   |%
-  ::  a command with no hint leaves the field out
+  ::  a command with no hint leaves the field out; its args pass through
+  ::  as the bot gave them
   ::
   ++  command
     |=  =command:v1:c
@@ -16,6 +17,8 @@
       :~  ['name' s+name.command]
           ['description' s+description.command]
           ['ownerOnly' b+owner-only.command]
+          ['args' args.command]
+          ['weight' (numb weight.command)]
       ==
     ?:  =('' hint.command)  fields
     [['hint' s+hint.command] fields]

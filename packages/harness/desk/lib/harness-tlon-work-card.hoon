@@ -1,8 +1,8 @@
 ::  Optional Tlon presentation of authenticated work receipts. Buttons send
 ::  ordinary commands; neither this projection nor a client selection approves.
-/-  h=harness, wc=harness-work-control, w=harness-workspace
+/-  h=harness, wc=harness-work-control, w=harness-workspace, hc=harness-command
 /+  control=harness-work-control, j=harness-workspace-json,
-    view=harness-work-view, cmd=harness-command,
+    view=harness-work-view, parser=harness-command-parser,
     help=harness-work-help, copy=harness-work-copy
 |%
 ++  has-command-result
@@ -15,16 +15,27 @@
       =(input input-id.event)
       =(text body.event)
   ==
+::  +work: what /work text asks for: ~ for the overview, else the action it
+::  names, a named one or a Workspace action, with the text after it
+::
+++  work
+  |=  text=@t
+  ^-  (unit (unit [action=@t argument=@t]))
+  =/  read  (read:parser commands:hc text)
+  ?.  ?=([%& %work *] read)  ~
+  =/  asked  p.p.read
+  ?@  asked  `~
+  ?:  ?=(%act -.asked)  ``[action.asked args.asked]
+  ``[-.asked text.asked]
 ++  browse
   |=  [db=state:w who=authority:w input=@uv prompt=@t text=@t log=(list event:h)]
   ^-  (unit @t)
   ::  Only a matching head command result can produce a navigation card.
   ?.  (has-command-result input text log)  ~
-  =/  outer  (parse:cmd prompt)
-  ?.  &(?=(^ outer) =('work' name.u.outer))  ~
-  =/  parsed  (parse:cmd (cat 3 '/' arg.u.outer))
-  =/  action  ?~(parsed 'help' name.u.parsed)
-  =/  argument  ?~(parsed '' arg.u.parsed)
+  =/  asked  (work prompt)
+  ?~  asked  ~
+  =/  action  ?~(u.asked 'help' action.u.u.asked)
+  =/  argument  ?~(u.asked '' argument.u.u.asked)
   ?:  =('help' action)
     ?.  =(text (topic:help argument))  ~
     :-  ~
@@ -137,11 +148,9 @@
   |=  [label=@t command=@t]
   ^-  (unit [label=@t primary=?])
   ::  Only bounded navigation labels use buttons; record names keep wrapping.
-  =/  outer  (parse:cmd command)
-  ?~  outer  ~
-  =/  parsed  (parse:cmd (cat 3 '/' arg.u.outer))
-  ?~  parsed  ~
-  ?:  |(=('project' name.u.parsed) =('task' name.u.parsed))  ~
+  =/  asked  (work command)
+  ?.  ?=([~ ~ *] asked)  ~
+  ?:  |(=('project' action.u.u.asked) =('task' action.u.u.asked))  ~
   =/  labels=(list [p=@t q=[label=@t primary=?]])
     :~  ['Projects' ['Projects' |]]
         ['Tasks' ['Tasks' |]]
@@ -208,14 +217,11 @@
 ++  candidate
   |=  [db=state:wc source=input-source:h prompt=@t]
   ^-  (unit @uv)
-  =/  outer  (parse:cmd prompt)
-  =/  parsed  ?~(outer ~ (parse:cmd (cat 3 '/' arg.u.outer)))
-  ?:  ?&  ?=(^ outer)
-          =('work' name.u.outer)
-          ?=(^ parsed)
-          |(=('result' name.u.parsed) =('confirm' name.u.parsed))
+  =/  asked  (work prompt)
+  ?:  ?&  ?=([~ ~ *] asked)
+          |(=('result' action.u.u.asked) =('confirm' action.u.u.asked))
       ==
-    (mole |.((resolve:control db arg.u.parsed)))
+    (mole |.((resolve:control db argument.u.u.asked)))
   =/  rows
     %+  skim  ~(tap by requests.db)
     |=  [id=@uv request=request:wc]

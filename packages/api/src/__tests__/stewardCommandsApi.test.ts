@@ -25,6 +25,20 @@ const lists = {
       description: 'Forget a memory without erasing source history',
       hint: 'name',
       ownerOnly: true,
+      args: [{ type: 'word', help: 'name', optional: false }],
+    },
+    {
+      name: 'zdr',
+      description: 'Show or set zero data retention routing',
+      hint: '[on | off]',
+      ownerOnly: false,
+      args: [
+        {
+          type: { fork: [{ tell: 'on' }, { tell: 'off' }] },
+          help: 'switch',
+          optional: true,
+        },
+      ],
     },
   ],
 };

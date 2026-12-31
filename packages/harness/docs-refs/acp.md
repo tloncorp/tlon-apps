@@ -28,14 +28,14 @@ history. After a missing response, inspect saved state before retrying a write.
 ### Conversation commands
 
 Send commands as ordinary `session/prompt` text. Harness advertises `/help`,
-`/status`, `/model`, `/models`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, and
+`/status`, `/model`, `/models`, `/zdr`, `/context`, `/compact`, `/new`, `/memory`, `/remember`, `/forget`, `/work`, `/proactive` and
 `/stop` using ACP's `available_commands_update` on
-session creation, load, and resume. React, native `%send`, and all conversation
+session creation, load, and resume. The list, each entry's `input.hint` and the `/help` reply are generated from the commands' declarations in `sur/harness-command.hoon`, which also drive how a message is read. React, native `%send`, and all conversation
 hands use the same command interpreter; adapters do not implement command logic.
 
 | Command | Effect |
 | --- | --- |
-| `/help` | List commands and usage. |
+| `/help` | List each command as it is typed, with what it does. |
 | `/status` | Show provider/model, the count of tool grants the turn can use, recorded token usage, whether the next request requires zero data retention and whose setting asks for it, and a safe description of the last failure. |
 | `/model` | Show the conversation's provider and model, whether they are the default, and whether the next request requires zero data retention and whose setting asks for it. |
 | `/model <id>` | Select a listed model from the current provider. Later default changes no longer move it, except that zero data retention on in the defaults still applies. Refused while zero data retention is on and the current provider is not OpenRouter. |
@@ -53,6 +53,7 @@ hands use the same command interpreter; adapters do not implement command logic.
 | `/remember <name> <text>` | Save or correct a shared fact. |
 | `/forget <name>` | Forget a shared fact; earlier messages and checkpoints are retained. |
 | `/work` | Inspect and manage work; protected changes need confirmation. See [work commands](work-control.md). |
+| `/proactive`, `/proactive on`, `/proactive off` | In the owner's DM with the bot, show what proactive review decided, or turn its unprompted messages on or off. Anyone else is refused. |
 | `/stop` | Cancel the current turn, the subagents it started, and queued hand work; acknowledge locally. |
 
 Only `/compact` calls a model. Work management requires current owner or scoped
@@ -125,8 +126,12 @@ still apply. Cancellation fences late results but cannot undo external actions
 already started.
 
 Commands are recognized only at human ingress, not in model/tool output, timers
-or subagent instructions. Lowercase slash words reserve the command namespace;
-unknown commands reply with help guidance. Paths such as `/tmp/file` and `//`
+or subagent instructions. Lowercase slash words reserve the command namespace.
+A message is a command when it reads as one of a command's declared forms, up
+to the end of the message. Text that names a command without reading as it
+replies with that command's usage, `Usage: /<name>` and its hint, and changes
+nothing; any other slash word, and the Tlon hand's commands outside the
+owner's DM, reply with help guidance. Paths such as `/tmp/file` and `//`
 escapes remain ordinary text. Each accepted command records its input and a
 `command-completed` audit event linked by input ID. Successful `/compact` instead
 records its acknowledgement in `checkpoint-completed`, following the frozen

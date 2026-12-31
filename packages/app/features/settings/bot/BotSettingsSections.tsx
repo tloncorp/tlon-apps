@@ -1,9 +1,11 @@
 import { getBotUserIdForUser } from '@tloncorp/api';
 import * as db from '@tloncorp/shared/db';
+import * as store from '@tloncorp/shared/store';
 import { ConfirmDialog } from '@tloncorp/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '../../../hooks/useCurrentUser';
+import { triggerHaptic } from '../../../ui';
 import type {
   SettingsRowModel,
   SettingsSectionModel,
@@ -190,6 +192,18 @@ export function useBotSettingsSectionModels(
     summary,
   ]);
 
+  // The owner's own setting, saved at once rather than staged in the draft:
+  // it changes the app, not the bot, so it needs no gateway restart.
+  const { data: completionsDisabled } =
+    store.useBotCommandCompletionsDisabled();
+  const setCompleteArguments = useCallback(async (value: boolean) => {
+    try {
+      await store.updateDisableBotCommandCompletions(!value);
+    } catch {
+      triggerHaptic('error');
+    }
+  }, []);
+
   const renderBotAvatar = useCallback(
     ({ size }: { size: number }) => (
       <BotAvatar
@@ -358,6 +372,21 @@ export function useBotSettingsSectionModels(
             },
           ],
         },
+        {
+          key: 'command-completions',
+          footer: 'Suggests values as you type a command for your bot.',
+          rows: [
+            {
+              key: 'command-completions',
+              title: 'Complete command arguments',
+              toggle: {
+                value: !completionsDisabled,
+                onValueChange: setCompleteArguments,
+              },
+              testID: 'BotCommandCompletionsRow',
+            },
+          ],
+        },
       ],
       models: [
         {
@@ -405,6 +434,7 @@ export function useBotSettingsSectionModels(
     botShip,
     renderBotAvatar,
     commitDraft,
+    completionsDisabled,
     connectedSubscriptionCount,
     connectionsValue,
     controlsReadOnly,
@@ -420,6 +450,7 @@ export function useBotSettingsSectionModels(
     queries.providerConfig,
     queries.providerConfigQuery.isSuccess,
     scheduledTaskCount,
+    setCompleteArguments,
     showsScheduledTasks,
     settingsReady,
     subscriptionStatus,

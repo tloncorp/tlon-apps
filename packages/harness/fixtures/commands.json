@@ -3,6 +3,7 @@
   "/status",
   "/model",
   "/models",
+  "/zdr",
   "/context",
   "/compact",
   "/new",
@@ -10,5 +11,6 @@
   "/remember",
   "/forget",
   "/work",
+  "/proactive",
   "/stop"
 ]

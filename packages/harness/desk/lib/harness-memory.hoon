@@ -87,6 +87,25 @@
   ^-  ?
   =/  record  (~(get by records.db) name)
   &(?=(^ record) (sees reach source.value.u.record))
+::  +listed: the names .reach sees of the facts not forgotten, newest
+::  revision first, at most .cap, each with the start of its text on one
+::  line of at most +max-start bytes.
+::
+++  max-start  128
+++  listed
+  |=  [=reach db=state:m cap=@ud]
+  ^-  (list [name=@t start=@t])
+  =/  kept=(list [name=@t =record:m])
+    %+  skim  ~(tap by records.db)
+    |=  [name=@t =record:m]
+    &(?=(^ body.value.record) (seen reach db name))
+  =.  kept
+    %+  sort  kept
+    |=([a=[@t =record:m] b=[@t =record:m]] (gth revision.record.a revision.record.b))
+  %+  turn  (scag cap kept)
+  |=  [name=@t =record:m]
+  =/  line  (crip (turn (trip (fall body.value.record '')) |=(c=@t ?:((lth c 32) ' ' c))))
+  [name (clip-plain:text line max-start)]
 ::  +filter: the index walk's test; ~ takes the unfiltered path.
 ::
 ++  filter

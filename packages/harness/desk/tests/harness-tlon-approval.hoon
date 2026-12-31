@@ -1,4 +1,4 @@
-/-  t=harness-tlon, c=channels, d=story, g=groups
+/-  t=harness-tlon, c=channels, d=story, g=groups, hc=harness-command
 /+  *test, ask=harness-tlon-approval, story=harness-tlon-story
 |%
 ++  room  `nest:c`[%chat ~lux %test]
@@ -106,58 +106,91 @@
       %+  expect-eq  !>('a bc')
       !>((preview:ask (rap 3 'a\0ab' (crip (tufa ~[^-(@c ^-(@ 0x202e))])) 'c' ~)))
   ==
-::  As OpenClaw reads them: the argument trimmed, as typed, and none when
-::  absent; a token after one space, as a button sends, is the request's.
-::  Other commands and ordinary text are not orders.
+::  An id as typed, and none when absent; a token after the id, as a
+::  button sends, is the request's. Text after the id that is no token
+::  names the command without reading as it, and gets its usage. Other
+::  commands and ordinary text are not the hand's.
 ::
-++  test-the-approval-commands-are-read-with-their-trimmed-id
+++  test-the-approval-commands-are-read-with-their-id-and-token
   ;:  weld
-      (expect-eq !>(`[%allow `'d1234' ~]) !>((read-order:ask '/allow d1234')))
-      (expect-eq !>(`[%reject `'c5678' ~]) !>((read-order:ask '  /reject   c5678 ')))
-      (expect-eq !>(`[%ban `'D1234' ~]) !>((read-order:ask '/ban D1234')))
-      (expect-eq !>(`[%allow ~ ~]) !>((read-order:ask '/allow')))
-      (expect-eq !>(`[%ban `'d1 d2' ~]) !>((read-order:ask '/ban d1 d2')))
-      (expect-eq !>(`[%allow `'d1234' `0v1.2abcd]) !>((read-order:ask '/allow d1234 0v1.2abcd')))
-      (expect-eq !>(`[%allow `'d1234 ~dev' ~]) !>((read-order:ask '/allow d1234 ~dev')))
-      (expect-eq !>(`[%ban `'d1234 dev' ~]) !>((read-order:ask '/ban d1234 dev')))
-      (expect-eq !>(~) !>((read-order:ask '/allowed d1234')))
-      (expect-eq !>(~) !>((read-order:ask '/help')))
-      (expect-eq !>(~) !>((read-order:ask 'allow d1234')))
-      (expect-eq !>(~) !>((read-order:ask '/Allow d1234')))
+      (expect-eq !>(`[%& %allow `'d1234' ~]) !>((read-hand:ask '/allow d1234')))
+      (expect-eq !>(`[%& %reject `'c5678' ~]) !>((read-hand:ask '  /reject   c5678 ')))
+      (expect-eq !>(`[%& %ban `'D1234' ~]) !>((read-hand:ask '/ban D1234')))
+      (expect-eq !>(`[%& %allow ~ ~]) !>((read-hand:ask '/allow')))
+      (expect-eq !>(`[%& %allow `'d1234' `0v1.2abcd]) !>((read-hand:ask '/allow d1234 0v1.2abcd')))
+      (expect-eq !>(`[%& %allow `'d1234' `0v1.2abcd]) !>((read-hand:ask '/allow\0ad1234\090v1.2abcd')))
+      (expect-eq !>(`[%| %ban]) !>((read-hand:ask '/ban d1 d2')))
+      (expect-eq !>(`[%| %allow]) !>((read-hand:ask '/allow d1234 ~dev')))
+      (expect-eq !>(`[%| %ban]) !>((read-hand:ask '/ban d1234 dev')))
+      (expect-eq !>(~) !>((read-hand:ask '/allowed d1234')))
+      (expect-eq !>(~) !>((read-hand:ask '/help')))
+      (expect-eq !>(~) !>((read-hand:ask '/help me')))
+      (expect-eq !>(~) !>((read-hand:ask 'allow d1234')))
+      (expect-eq !>(~) !>((read-hand:ask '/Allow d1234')))
   ==
-::  +orders, which the bot tells people about, names the commands
-::  +read-order reads, all of them and no others: each name reads as an
-::  order of its kind, and the kinds are every kind of $order. +kind-of
-::  fails to compile when $order gains a kind that +kind does not name.
+::  +hand-commands:hc, which the bot tells people about, declares every hand
+::  command and no others: each name alone reads as that command, or names
+::  it without reading as it.
 ::
-+$  kind  ?(%allow %reject %ban %pending %banned %unban %revoke %owner-listen)
 ++  kinds
-  `(list kind)`~[%allow %reject %ban %pending %banned %unban %revoke %owner-listen]
-++  kind-of  |=(=order:ask ^-(kind -.order))
-++  test-the-command-list-names-every-command-read-order-reads
-  =/  names  (turn orders:ask |=([name=@tas *] name))
+  ^-  (list hand-name:ask)
+  ~[%allow %reject %ban %pending %banned %unban %revoke %owner-listen]
+++  test-the-command-list-names-every-hand-command
+  =/  names  (turn hand-commands:hc |=(=command-entry:hc name.command-entry))
   ;:  weld
       %-  expect
       !>  %+  levy  names
           |=  name=@tas
-          =/  order  (read-order:ask (cat 3 '/' name))
-          &(?=(^ order) =(name (kind-of u.order)))
-      (expect-eq !>(`(list @tas)`(sort kinds aor)) !>((sort names aor)))
+          =/  read  (read-hand:ask (cat 3 '/' name))
+          ?|  =(`[%| name] read)
+              &(?=([~ %& *] read) =(name -.p.u.read))
+          ==
+      (expect-eq !>(`(list @tas)`(sort `(list @tas)`kinds aor)) !>((sort names aor)))
   ==
 ::  The listings take nothing after them; an unban's ship is read with or
-::  without its sig, in any case, and ~ when the text is no ship.
+::  without its sig, in any case. Anything else after either names the
+::  command without reading as it.
 ::
 ++  test-the-listings-and-unban-are-read-with-their-ship
   ;:  weld
-      (expect-eq !>(`[%pending ~]) !>((read-order:ask ' /pending ')))
-      (expect-eq !>(`[%banned ~]) !>((read-order:ask '/banned')))
-      (expect-eq !>(~) !>((read-order:ask '/pending d1234')))
-      (expect-eq !>(~) !>((read-order:ask '/banned ~dev')))
-      (expect-eq !>(`[%unban `~sampel-palnet]) !>((read-order:ask '/unban ~sampel-palnet')))
-      (expect-eq !>(`[%unban `~dev]) !>((read-order:ask '/unban  Dev ')))
-      (expect-eq !>(`[%unban ~]) !>((read-order:ask '/unban')))
-      (expect-eq !>(`[%unban ~]) !>((read-order:ask '/unban ~dev ~bus')))
-      (expect-eq !>(`[%unban ~]) !>((read-order:ask '/unban d1234')))
+      (expect-eq !>(`[%& %pending ~]) !>((read-hand:ask ' /pending ')))
+      (expect-eq !>(`[%& %banned ~]) !>((read-hand:ask '/banned')))
+      (expect-eq !>(`[%| %pending]) !>((read-hand:ask '/pending d1234')))
+      (expect-eq !>(`[%| %banned]) !>((read-hand:ask '/banned ~dev')))
+      (expect-eq !>(`[%& %unban ~sampel-palnet]) !>((read-hand:ask '/unban ~sampel-palnet')))
+      (expect-eq !>(`[%& %unban ~dev]) !>((read-hand:ask '/unban  Dev ')))
+      (expect-eq !>(`[%| %unban]) !>((read-hand:ask '/unban')))
+      (expect-eq !>(`[%| %unban]) !>((read-hand:ask '/unban ~dev ~bus')))
+      (expect-eq !>(`[%| %unban]) !>((read-hand:ask '/unban d1234')))
+  ==
+::  A revoke's ship, then dm or a channel's nest, if any; as a grant's
+::  place, dm is ~ and no place is none.
+::
+++  test-a-revoke-is-read-with-its-ship-and-place
+  =/  room=nest:c  [%chat ~lux %test]
+  ;:  weld
+      (expect-eq !>(`[%& %revoke ~nec ~]) !>((read-hand:ask '/revoke ~nec')))
+      (expect-eq !>(`[%& %revoke ~nec `%dm]) !>((read-hand:ask '/revoke nec dm')))
+      (expect-eq !>(`[%& %revoke ~nec `room]) !>((read-hand:ask '/revoke ~nec chat/~lux/test')))
+      (expect-eq !>(`[%| %revoke]) !>((read-hand:ask '/revoke')))
+      (expect-eq !>(`[%| %revoke]) !>((read-hand:ask '/revoke ~nec dm/~lux')))
+      (expect-eq !>(`[%| %revoke]) !>((read-hand:ask '/revoke ~nec dm extra')))
+      (expect-eq !>(`(unit place:t)`~) !>((revoke-place:ask ~)))
+      (expect-eq !>(`(unit place:t)``~) !>((revoke-place:ask `%dm)))
+      (expect-eq !>(`(unit place:t)```room) !>((revoke-place:ask `room)))
+  ==
+::  OpenClaw's usage where it has one, else the declared arguments.
+::
+++  test-a-command-that-does-not-read-is-answered-with-its-usage
+  ;:  weld
+      (expect-eq !>('Usage: /unban ~ship-name') !>((usage:ask %unban)))
+      (expect-eq !>('Usage: /revoke ~ship-name') !>((usage:ask %revoke)))
+      %+  expect-eq  !>('Usage: /owner-listen <channel-nest|all> [on|off]')
+      !>((usage:ask %owner-listen))
+      (expect-eq !>('Usage: /pending') !>((usage:ask %pending)))
+      (expect-eq !>('Usage: /banned') !>((usage:ask %banned)))
+      %+  expect-eq  !>('Usage: /allow [request id] [button token]')
+      !>((usage:ask %allow))
   ==
 ::  Exact first, then the one id the text begins, case as typed; no id is
 ::  the only open request, and none of several. With a token, the exact id
@@ -385,36 +418,36 @@
   ==
 ::  The target comes first and the action second, and nothing else is the
 ::  command: OpenClaw's swapped and listing forms are not read, nor is a DM.
-::  `all`, `on` and `off` are read in any case.
+::  `all`, `on` and `off` are lower case.
 ::
 ++  test-owner-listen-is-read-target-first
   =/  room=nest:c  [%chat ~lux %test]
+  =/  usage  `[%| %owner-listen]
   ;:  weld
-      (expect-eq !>(`[%owner-listen `[%all ~]]) !>((read-order:ask '/owner-listen all')))
-      (expect-eq !>(`[%owner-listen `[%all `&]]) !>((read-order:ask '/owner-listen all on')))
-      (expect-eq !>(`[%owner-listen `[%all `|]]) !>((read-order:ask ' /owner-listen ALL Off ')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all  off')))
-      %+  expect-eq  !>(`[%owner-listen `[room ~]])
-      !>((read-order:ask '/owner-listen chat/~lux/test'))
-      %+  expect-eq  !>(`[%owner-listen `[[%diary ~lux %notes] `|]])
-      !>((read-order:ask '/owner-listen diary/~lux/notes off'))
-      %+  expect-eq  !>(`[%owner-listen `[[%heap ~lux %pics] `&]])
-      !>((read-order:ask '/owner-listen heap/~lux/pics on'))
-      %+  expect-eq  !>(`[%owner-listen `[room `&]])
-      !>((read-order:ask '/owner-listen chat/~lux/test on'))
-      %+  expect-eq  !>(`[%owner-listen `[room `|]])
-      !>((read-order:ask '/owner-listen chat/~lux/test OFF'))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all on now')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen all maybe')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen list')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen status')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen on all')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen off chat/~lux/test')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen on')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen dm')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen dm off')))
-      (expect-eq !>(`[%owner-listen ~]) !>((read-order:ask '/owner-listen chat/~lux off')))
+      (expect-eq !>(`[%& %owner-listen %all ~]) !>((read-hand:ask '/owner-listen all')))
+      (expect-eq !>(`[%& %owner-listen %all `&]) !>((read-hand:ask '/owner-listen all on')))
+      (expect-eq !>(`[%& %owner-listen %all `|]) !>((read-hand:ask ' /owner-listen all  off ')))
+      %+  expect-eq  !>(`[%& %owner-listen room ~])
+      !>((read-hand:ask '/owner-listen chat/~lux/test'))
+      %+  expect-eq  !>(`[%& %owner-listen [%diary ~lux %notes] `|])
+      !>((read-hand:ask '/owner-listen diary/~lux/notes off'))
+      %+  expect-eq  !>(`[%& %owner-listen [%heap ~lux %pics] `&])
+      !>((read-hand:ask '/owner-listen heap/~lux/pics on'))
+      %+  expect-eq  !>(`[%& %owner-listen room `&])
+      !>((read-hand:ask '/owner-listen chat/~lux/test on'))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen ALL Off')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen chat/~lux/test OFF')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen all on now')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen all maybe')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen list')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen status')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen on all')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen off chat/~lux/test')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen on')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen dm')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen dm off')))
+      (expect-eq !>(usage) !>((read-hand:ask '/owner-listen chat/~lux off')))
   ==
 ::  The switch's lines are OpenClaw's; the channels the owner chose off,
 ::  then those it chose on, follow the switch's line, sorted, each nest as
@@ -595,4 +628,15 @@
   %+  expect-eq
     !>(&)
   !>((lte (lent (parts (pending-card:ask (reap carded:ask row)))) 50))
+::  What a DM request, a channel request and a group invite each ask, as
+::  /pending words it without the id, the channel and the group by their ids.
+::
+++  test-asked
+  ;:  weld
+      (expect-eq !>('DM from ~dev') !>((asked:ask [~dev [%place ~] ~2026.9.9])))
+      %+  expect-eq  !>('Mention in chat/~lux/test by ~dev')
+      !>((asked:ask [~dev [%place `room] ~2026.9.9]))
+      %+  expect-eq  !>('Group invite from ~dev to ~lux/club')
+      !>((asked:ask [~dev [%group [~lux %club]] ~2026.9.9]))
+  ==
 --

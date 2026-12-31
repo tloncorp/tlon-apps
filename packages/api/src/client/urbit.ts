@@ -80,6 +80,7 @@ interface Config extends Pick<ClientParams, 'onQuitOrReset'> {
   deskKeepsDiscoveryCursor: boolean | null;
   deskSupportsBotCommands: boolean | null;
   deskSupportsBotModels: boolean | null;
+  deskSupportsCommandCompletions: boolean | null;
 }
 
 type Predicate = (event: any, mark: string) => boolean;
@@ -230,6 +231,7 @@ const config: Config = {
   deskKeepsDiscoveryCursor: null,
   deskSupportsBotCommands: null,
   deskSupportsBotModels: null,
+  deskSupportsCommandCompletions: null,
 };
 
 type ClientResolver = () => Urbit | null | undefined;
@@ -458,6 +460,33 @@ export const onDeskSupportsBotModelsChange = (
   deskSupportsBotModelsListeners.add(listener);
   return () => {
     deskSupportsBotModelsListeners.delete(listener);
+  };
+};
+
+const deskSupportsCommandCompletionsListeners = new Set<() => void>();
+
+// Whether the connected backend's %steward reads the values of a trusted
+// bot's live command argument from the bot. Views gated on it listen below.
+export const setDeskSupportsCommandCompletions = (value: boolean | null) => {
+  const changed = config.deskSupportsCommandCompletions !== value;
+  config.deskSupportsCommandCompletions = value;
+  if (changed) {
+    deskSupportsCommandCompletionsListeners.forEach((listener) => listener());
+  }
+};
+
+// null until sync start resolves the capability; the request guard refuses
+// only a known false.
+export const getDeskSupportsCommandCompletionsState = (): boolean | null => {
+  return config.deskSupportsCommandCompletions;
+};
+
+export const onDeskSupportsCommandCompletionsChange = (
+  listener: () => void
+): (() => void) => {
+  deskSupportsCommandCompletionsListeners.add(listener);
+  return () => {
+    deskSupportsCommandCompletionsListeners.delete(listener);
   };
 };
 
@@ -771,6 +800,7 @@ export function internalRemoveClient() {
   setDeskKeepsDiscoveryCursor(null);
   setDeskSupportsBotCommands(null);
   setDeskSupportsBotModels(null);
+  setDeskSupportsCommandCompletions(null);
 }
 
 function printEndpoint(endpoint: UrbitEndpoint) {

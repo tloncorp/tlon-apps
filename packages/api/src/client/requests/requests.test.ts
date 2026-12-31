@@ -13,6 +13,7 @@ import {
   setDeskSupportsBotCommands,
   setDeskSupportsBotModels,
   setDeskSupportsBuckets,
+  setDeskSupportsCommandCompletions,
   setDeskSupportsStewardBots,
   subscribe,
   thread,
@@ -182,6 +183,30 @@ test('the command lists are refused unsent on a desk without them', async () => 
     app: 'steward',
     path: '/v1/commands/lists',
   });
+});
+
+test('a command values read is refused unsent on a desk without it', async () => {
+  const params = {
+    bot: '~bus',
+    address: '~~dm~2f.~~zod',
+    names: 'model/default',
+    index: 1,
+  };
+  setDeskSupportsCommandCompletions(false);
+  expect(() =>
+    subscribeRequest(steward.commandsCompletions)(params, vi.fn())
+  ).toThrow(
+    'steward.commandsCompletions needs desk 12.7.0 (deskSupportsCommandCompletions is off)'
+  );
+  expect(calls(subscribe)).toEqual([]);
+
+  setDeskSupportsCommandCompletions(true);
+  await subscribeRequest(steward.commandsCompletions)(params, vi.fn());
+  expect(calls(subscribe)[0][0]).toEqual({
+    app: 'steward',
+    path: '/v1/commands/completions/~bus/~~dm~2f.~~zod/model/default/1',
+  });
+  setDeskSupportsCommandCompletions(null);
 });
 
 test('the bot models requests are refused unsent on a desk without them', async () => {

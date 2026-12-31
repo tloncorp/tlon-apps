@@ -3,7 +3,7 @@ import {
   buildPublishedHarnessManifest,
   getStaticSlashCommandManifest,
 } from '@tloncorp/shared/domain';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import {
   applySlashCommandSelection,
@@ -11,6 +11,10 @@ import {
   getActiveCommandLength,
   rankSlashCommands,
 } from './useSlashCommands';
+
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValues: () => undefined,
+}));
 
 const openclaw = getStaticSlashCommandManifest('openclaw').commands;
 const hermes = getStaticSlashCommandManifest('hermes').commands;
@@ -158,8 +162,9 @@ describe('rankSlashCommands', () => {
 
   // The static lists' presentation order is carried by `priority`, not by
   // array position — this is the function that renders it, and the empty-query
-  // popup shows 4 rows on native / 7 on web (SlashCommandPopup maxResults), so
-  // the leading rows are the most user-visible part of the ordering decision.
+  // popup sets 4 rows on native / 7 on web (SlashCommandPopup HEAD_ROWS) above
+  // a divider, so the leading rows are the most user-visible part of the
+  // ordering decision.
   //
   // The full sequences are pinned, not just the ends: a mid-list swap (say
   // /ban ahead of /unban) never reaches the empty-query first page but does
@@ -220,6 +225,8 @@ describe('rankSlashCommands', () => {
         '/forget',
         '/work',
         '/stop',
+        '/zdr',
+        '/proactive',
         '/pending',
         '/allow',
         '/reject',
@@ -242,16 +249,16 @@ describe('a list a Harness bot published', () => {
     }))
   ).commands;
 
-  test("an empty query shows the bot's order", () => {
+  test('an empty query shows an unweighted list by name', () => {
     expect(commandNames(rankSlashCommands(published, ''))).toEqual([
       '/forget',
       '/memo-pin',
-      '/remember',
       '/memory',
+      '/remember',
     ]);
   });
 
-  test("a query keeps the bot's order inside each relevance tier", () => {
+  test("a query keeps the list's order inside each relevance tier", () => {
     // Name matches first, then the keyword matches the static list lends
     // /forget and /remember; the static list's own order would put /remember
     // before /forget.

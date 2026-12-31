@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "20cedb16-7974-4fb4-ad36-e49d3e32cbca",
+  "id": "666c2e86-a3ea-4409-8cf9-6268cbd61540",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "activity_event_contact_group_pins": {
@@ -3718,6 +3718,13 @@
         },
         "disable_tlon_infra_enhancement": {
           "name": "disable_tlon_infra_enhancement",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "disable_bot_command_completions": {
+          "name": "disable_bot_command_completions",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

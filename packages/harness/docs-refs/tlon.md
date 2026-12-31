@@ -89,8 +89,8 @@ there, answers as an unknown skill does, and nothing outside that directory is
 read. A visible skill with the same name is listed and read instead. Read
 from the desk, `tlon-product-guide/product/tlonbot.md`, which names OpenClaw's
 slash commands, ends with a section listing this bot's: the text `/help`
-prints and the owner's approval commands (`+orders` in
-`desk/lib/harness-tlon-approval.hoon`); the guide's entry tells the model that
+prints and the owner's approval commands (`+hand-commands` in
+`desk/sur/harness-command.hoon`); the guide's entry tells the model that
 a slash command not in that list does not exist here. Only the
 entry is in the catalog; its description is `description` in
 `desk/lib/harness-tlon-guide.hoon`, which the feature map's tests keep equal to
@@ -1408,7 +1408,18 @@ hand handles no message from its own ship.
   a heard post only answers with a pointer to the DM (below). OpenClaw takes them in a
   channel too; this differs on purpose. Catch-up carries out no command from
   before the owner's admission cutoff.
-- The id is the rest of the text, trimmed, matched as OpenClaw matches it:
+- Each command is read from its declaration in `sur/harness-command.hoon`:
+  its name and keywords in lower case, its arguments separated by any run of
+  spaces, tabs or newlines. Text that starts with one of these commands'
+  names but does not read as the command, as `/pending` with anything after
+  it or `/allow` with more than an id and a token, gets that command's usage,
+  from the owner, in place of the command: `/unban`, `/revoke` and
+  `/owner-listen` have the usage lines below, and the others `Usage: /<name>`
+  and their declared arguments, as `Usage: /allow [request id] [button
+  token]`.
+  A name in another case, as `/Allow`, names none of them and is read as
+  any other slash text.
+- The id is the word after the command, matched as OpenClaw matches it:
   the exact id, else the one open id it begins, case as typed. With no id the
   command acts on the open request only when it is the only one. With more
   than one open it acts on none, so that it cannot act on a request the owner
@@ -1432,8 +1443,8 @@ hand handles no message from its own ship.
 - A request's token is a hash of its id, ship, place and opening time, sent
   as `@uv` (`0v…`). No two requests share a ship and an opening time, since
   the denial limit lets a ship open at most one request per five minutes, so
-  a token names one request ever. When a token follows the id after one
-  space, as the card's buttons send it, the id must be exact, with no prefix
+  a token names one request ever. When a token follows the id, as the
+  card's buttons send it, the id must be exact, with no prefix
   match, and the token must be that request's; otherwise the command gets the
   unknown-id reply. A stale card's button therefore never acts on a later
   request that reused its id, the same ship's in another place included, or
@@ -1553,16 +1564,16 @@ not one of these commands.
   the ship is no longer blocked by then, as when two unbans are sent before
   the first is acknowledged: that is told as an unban. A ship that is not
   blocked is not unblocked again, and the reply is `~ship is not blocked.`
-  Without a ship, or with text that is not one, the reply is `Usage: /unban
-  ~ship-name`. Unblocking gives nothing back: the DM grant `/ban` removed and
+  Without a ship, with text that is not one, or with anything after it, the
+  reply is `Usage: /unban ~ship-name`. Unblocking gives nothing back: the DM grant `/ban` removed and
   the requests it closed stay gone, and the ship may simply ask again.
 
 `/revoke <ship> [place]` takes back one per-place grant a ship holds;
 OpenClaw has no such command. Like the other approval commands it counts
 only in the owner's DM with the bot, as a post or a thread reply; in a
 channel it is an ordinary message. Anyone else's in a DM is dropped as their
-`/allow` is. The ship is read as `/unban` reads it, and the place after it
-and one space is `dm` for the ship's DM grant or a channel's nest, as
+`/allow` is. The ship is read as `/unban` reads it, and the place after it,
+if any, is `dm` for the ship's DM grant or a channel's nest, as
 `chat/~host/name`.
 
 - Without a place, a ship that holds one per-place grant, its DM grant or
@@ -1616,9 +1627,9 @@ and one space is `dm` for the ship's DM grant or a channel's nest, as
 [owner-listen](#authority-and-conversation-scope): the switch, with `all`, or
 the owner's choice for one channel, with its nest written as
 `chat/~host/name`, `diary/~host/name` or `heap/~host/name`. The target
-always comes first and the action second, one space apart; this is not
+always comes first and the action second; this is not
 OpenClaw's grammar, whose `/owner-listen on all`, `list` and `status` forms it
-does not read. `all`, `on` and `off` are read in any case. It is read and
+does not read. `all`, `on` and `off` are lower case. It is read and
 gated as the other approval commands are: only the owner's, only in the
 owner's DM with the bot, as a post or a thread reply, not in a message that
 holds code or a quote, and dropped unanswered from any other ship. In a
@@ -1660,6 +1671,35 @@ such post is.
   cutoffs and cancellation; setting the value already set is answered as a
   change. A nest in a reply is plain text, as the command reads it back. It
   records nothing in the activity feed, as a settings save does not.
+
+A local watch on
+`/completions/<requester>/<address>/<command>/<sub>.../<index>` reads the
+values a live argument may take right now, for the owner's clients through
+Steward. `<address>` is the conversation as one `@t`-encoded segment, and
+the rest names the argument as the head's
+[completion watch](hands.md#admission-and-recovery) does. The watch is refused, which nacks it,
+when `<requester>` is not the hand's owner, the hand is disabled, the
+address names no conversation, or the path names no live argument. One
+`%json` fact answers it, the array of values `completions` in
+`lib/harness-command-json.hoon` writes, at most 1,024, and the hand then
+kicks the watch. A kick with no fact means the values could not be read.
+
+- `/allow`, `/reject` and `/ban` argument 1: the open requests' ids,
+  oldest first as `/pending` lists them, each with its `/pending` row
+  without the id as help, the channel or group named by its id alone:
+  `DM from ~ship`, `Group invite from ~ship to ~host/name` or `Mention in
+  <nest> by ~ship`. Answered in the watch's event.
+- `/unban` argument 1: the ships on Tlon's native block list, as `/banned`
+  lists them, sorted, without help. Answered in the watch's event.
+- `/revoke` argument 1: every ship holding a DM grant or a channel's grant,
+  once each, sorted, without help. Answered in the watch's event.
+- A head command's argument is read from the head's completion watch for
+  the session the conversation has or would open under, and refused while
+  the head is not live. Watches on one path share one read of the head: a
+  second waits for the first's answer. The head's values are the answer,
+  and its reason for none, its refusal or a kick from it ends the watches
+  with no fact. The hand leaves the head's watch once it has the answer,
+  or when the last watch on the path leaves.
 
 An invitation to a group from a ship that is not an owner and is not on the
 group invite list opens a group invite request, as OpenClaw's does, instead of
@@ -2951,14 +2991,26 @@ on refresh.
 
 The hand gives this ship's Steward the bot's slash commands, and Steward
 mirrors them to the owner's ship for the owner's clients to list. The list is
-the commands the runtime advertises to ACP clients, then the owner's approval
-commands (`+orders` in `desk/lib/harness-tlon-approval.hoon`), built from those
-two tables by `desk/lib/harness-tlon-commands.hoon`. A command is marked
-owner-only when every form of it is the owner's alone: `/models`, `/compact`,
-`/new`, `/remember`, `/forget` and every approval command. `/work` is not,
-since a DM partner keeps it under their own Workspace permissions, nor are
-`/model` and `/memory`, whose bare forms only read. `/zdr` and `/proactive`
-are not listed.
+every command declared in `+commands` of `desk/sur/harness-command.hoon`, the
+runtime's (`+head-commands`) and then the owner's approval commands
+(`+hand-commands`), in that order, built by
+`desk/lib/harness-tlon-commands.hoon`. Each carries its declared help as its
+description, its arguments as JSON for the client to complete, and a hint
+made from them for a client that does not (`desk/lib/harness-command-json.hoon`).
+An argument is `{type, help, optional}`, where `type` is `"line"`, `"word"`,
+`"numb"`, `"ship"`, `{"tell": word}`, `{"fork": [type, ...]}` or
+`{"cmd": [{name, description, args}, ...]}`. An argument whose values the
+bot can list also carries `live: true`. The hint brackets an optional
+argument and angle-brackets a required one, lists a choice's alternatives
+between bars, and summarises a choice of more than four subcommands, such as
+`/work`'s, by its help. `desk/tests/fixtures/commands/published.json` is the
+whole list as Steward serves it.
+
+A command is marked owner-only when every form of it is the owner's alone:
+`/models`, `/compact`, `/new`, `/remember`, `/forget` and every approval
+command. `/work` is not, since a DM partner keeps it under their own Workspace
+permissions, nor are `/model`, `/memory`, `/zdr` and `/proactive`, whose bare
+forms only read.
 
 While the hand is enabled and Steward runs, it pokes Steward
 `%steward-commands-action-1` `%project` with the whole list once per load, on

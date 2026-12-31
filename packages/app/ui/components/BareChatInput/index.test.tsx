@@ -36,6 +36,16 @@ const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
   jsonToInlines: vi.fn((_json: unknown) => []),
   sendDisabledRenders: [] as boolean[],
+  liveValues: undefined as unknown,
+  valueReads: [] as unknown[],
+}));
+
+// Stands in for the bot's live argument values, as read and cached.
+vi.mock('../../../features/botCommands/useBotCommandValues', () => ({
+  useBotCommandValues: (read: unknown) => {
+    mocks.valueReads.push(read);
+    return mocks.liveValues;
+  },
 }));
 
 vi.mock('@react-navigation/native', async () => ({
@@ -192,6 +202,8 @@ let frames: FrameRequestCallback[];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.liveValues = undefined;
+  mocks.valueReads = [];
   mocks.attachments = [];
   mocks.refRegex = /NEVER_A_REFERENCE/;
   mocks.channels = [];
@@ -806,6 +818,348 @@ test.each(['ios', 'android'])(
     expect(mocks.input.setNativeProps).not.toHaveBeenCalled();
   }
 );
+
+describe('slash command arguments', () => {
+  const slashCommandManifest = {
+    agent: 'harness' as const,
+    commands: [
+      { command: '/status' as const, title: 'Status', priority: 1 },
+      {
+        command: '/model' as const,
+        title: 'Model',
+        priority: 2,
+        args: [
+          {
+            type: {
+              fork: [
+                { tell: 'list' },
+                {
+                  cmd: [
+                    {
+                      name: 'default',
+                      description: 'Follow the default model',
+                      args: [
+                        {
+                          type: { tell: 'all' },
+                          help: 'every conversation',
+                          optional: true,
+                        },
+                      ],
+                    },
+                  ],
+                },
+                'word' as const,
+              ],
+            },
+            help: 'model or provider/model',
+            optional: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  const argumentValues = () =>
+    container().props.slashCommandArgument?.candidates.map(
+      (candidate: { value: string }) => candidate.value
+    );
+
+  test('picking a command offers its first argument, and so on', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/mo'));
+    act(() =>
+      container().props.onSelectSlashCommand(slashCommandManifest.commands[1])
+    );
+    expect(inputText()).toBe('/model ');
+    expect(container().props.isSlashCommandModeActive).toBe(true);
+    expect(container().props.slashCommandArgument.help).toBe(
+      'model or provider/model'
+    );
+    expect(argumentValues()).toEqual(['list', 'default']);
+
+    act(() => input().props.onChangeText('/model d'));
+    expect(argumentValues()).toEqual(['default', 'd']);
+    act(() =>
+      container().props.onSelectSlashCommandArgument(
+        container().props.slashCommandArgument.candidates[0]
+      )
+    );
+    expect(inputText()).toBe('/model default ');
+    expect(argumentValues()).toEqual(['all']);
+    act(() => frames.splice(0).forEach((callback) => callback(0)));
+    expect(mocks.input.setSelection).toHaveBeenLastCalledWith(15, 15);
+
+    act(() =>
+      container().props.onSelectSlashCommandArgument(
+        container().props.slashCommandArgument.candidates[0]
+      )
+    );
+    // A word typed out in full stays listed.
+    expect(inputText()).toBe('/model default all');
+    expect(argumentValues()).toEqual(['all']);
+  });
+
+  test('a command without arguments closes the popup as before', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/sta'));
+    act(() =>
+      container().props.onSelectSlashCommand(slashCommandManifest.commands[0])
+    );
+    expect(inputText()).toBe('/status ');
+    expect(container().props.isSlashCommandModeActive).toBe(false);
+    expect(container().props.slashCommandArgument).toBeNull();
+  });
+
+  test('Escape keeps the arguments closed until the slash is gone', async () => {
+    mocks.platform = 'ios';
+    await mount({ slashCommandManifest });
+    act(() => input().props.onChangeText('/model '));
+    expect(argumentValues()).toEqual(['list', 'default']);
+    act(() => container().props.onDismissSlashCommands());
+    act(() => input().props.onChangeText('/model l'));
+    expect(container().props.isSlashCommandModeActive).toBe(false);
+    act(() => input().props.onChangeText(''));
+    act(() => input().props.onChangeText('/model '));
+    expect(argumentValues()).toEqual(['list', 'default']);
+  });
+
+  describe('live values', () => {
+    const liveManifest = {
+      agent: 'harness' as const,
+      commands: [
+        {
+          command: '/forget' as const,
+          title: 'Forget',
+          priority: 1,
+          args: [
+            {
+              type: 'word' as const,
+              help: 'name',
+              optional: false,
+              live: true,
+            },
+          ],
+        },
+      ],
+    };
+    const valuesSource = { bot: '~bus', address: 'dm/~zod' };
+    const argument = () => container().props.slashCommandArgument;
+
+    async function typing(text: string, completeArguments?: boolean) {
+      mocks.platform = 'ios';
+      await mount({
+        slashCommandManifest: liveManifest,
+        slashCommandValuesSource: valuesSource,
+        completeSlashCommandArguments: completeArguments,
+      });
+      act(() => input().props.onChangeText(text));
+    }
+
+    test('the argument at the cursor is read from the bot by its address', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ');
+      expect(mocks.valueReads.at(-1)).toEqual({
+        source: valuesSource,
+        argument: { names: ['forget'], index: 1 },
+        enabled: true,
+      });
+    });
+
+    test('a first read shows the loading row beside the declared ones', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ');
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(argument()).toMatchObject({
+        help: 'name',
+        candidates: [],
+        loading: true,
+      });
+    });
+
+    test('an answer adds the live rows', async () => {
+      mocks.liveValues = [
+        { type: 'word', value: 'launch-day', help: 'The launch is on' },
+        { type: 'word', value: 'lunch' },
+      ];
+      await typing('/forget la');
+      expect(argument()).toMatchObject({
+        loading: false,
+        candidates: [
+          { value: 'la', own: true },
+          {
+            value: 'launch-day',
+            kind: 'word',
+            description: 'The launch is on',
+            live: true,
+          },
+        ],
+        total: 2,
+      });
+    });
+
+    test('a cached list shows while it is read again, with no loading row', async () => {
+      mocks.liveValues = [{ type: 'word', value: 'launch-day' }];
+      await typing('/forget ');
+      expect(argument()).toMatchObject({
+        loading: false,
+        candidates: [{ value: 'launch-day', live: true }],
+        freeKind: 'word',
+      });
+    });
+
+    test('a failed read shows nothing extra', async () => {
+      mocks.liveValues = undefined;
+      await typing('/forget ');
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(argument()).toMatchObject({
+        help: 'name',
+        candidates: [],
+        freeKind: null,
+        loading: false,
+      });
+    });
+
+    test('with argument completion off, no argument popup and no read, but names still complete', async () => {
+      mocks.liveValues = 'loading';
+      await typing('/forget ', false);
+      expect(container().props.isSlashCommandModeActive).toBe(false);
+      expect(argument()).toBeNull();
+      expect(mocks.valueReads.at(-1)).toEqual({
+        source: valuesSource,
+        argument: null,
+        enabled: false,
+      });
+      act(() => input().props.onChangeText('/fo'));
+      expect(container().props.isSlashCommandModeActive).toBe(true);
+      expect(
+        container().props.slashCommandOptions.map(
+          (option: { command: string }) => option.command
+        )
+      ).toEqual(['/forget']);
+    });
+  });
+
+  describe('web keys on a selected argument', () => {
+    afterEach(() => {
+      mocks.platform = 'ios';
+    });
+
+    // The popup is mocked, so the test stands in for its selection.
+    // A null value stands for the command's own row.
+    async function selecting(text: string, value: string | null) {
+      mocks.platform = 'web';
+      const sendPostFromDraft = vi.fn(async () => {});
+      await mount({
+        ...draftStorage(),
+        slashCommandManifest,
+        sendPostFromDraft,
+      });
+      act(() => input().props.onChangeText(text));
+      const candidate = container().props.slashCommandArgument.candidates.find(
+        (c: { value: string }) => c.value === value
+      );
+      const handleSlashCommandKey = vi.fn();
+      container().props.slashCommandRef.current = {
+        selectedArgument: () => candidate ?? null,
+        isCommandSelected: () => value === null,
+        handleSlashCommandKey,
+      };
+      const press = (key: string) =>
+        act(async () =>
+          input().props.onKeyPress({
+            nativeEvent: { key },
+            preventDefault: mocks.noop,
+          })
+        );
+      return { press, handleSlashCommandKey, sendPostFromDraft };
+    }
+
+    test("Enter sends the user's own word, Tab does not", async () => {
+      const keys = await selecting('/model gpt-5', 'gpt-5');
+      await keys.press('Tab');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+      keys.handleSlashCommandKey.mockClear();
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test("Enter on the command's own row sends the command as it stands", async () => {
+      const keys = await selecting('/model ', null);
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test('Enter sends a fixed word typed in full, Tab moves on from it', async () => {
+      const keys = await selecting('/model default', 'default');
+      await keys.press('Tab');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+      keys.handleSlashCommandKey.mockClear();
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).not.toHaveBeenCalled();
+      expect(keys.sendPostFromDraft).toHaveBeenCalled();
+    });
+
+    test('the arguments still to come trail the text until a word is typed', async () => {
+      mocks.platform = 'web';
+      await mount({ slashCommandManifest });
+      const hint = () =>
+        renderer.root.findAllByProps({ testID: 'SlashCommandHint' })[0]?.props
+          .children;
+      act(() => input().props.onChangeText('/model '));
+      expect(hint()).toBe('[model or provider/model]');
+      act(() => input().props.onChangeText('/model g'));
+      expect(hint()).toBeUndefined();
+      expect(input().props.value).toBe('/model g');
+    });
+
+    test('on native the hint is drawn outside the input, whose children are its text', async () => {
+      mocks.platform = 'ios';
+      await mount({ slashCommandManifest });
+      act(() => input().props.onChangeText('/model '));
+      const hints = renderer.root.findAllByProps({
+        testID: 'SlashCommandHint',
+      });
+      expect(hints[0]?.props.children).toBe('[model or provider/model]');
+      expect(
+        input().findAllByProps({ testID: 'SlashCommandHint' })
+      ).toHaveLength(0);
+      act(() => input().props.onChangeText('/model g'));
+      expect(
+        renderer.root.findAllByProps({ testID: 'SlashCommandHint' })
+      ).toHaveLength(0);
+    });
+
+    test('on native a hint that does not fit keeps to the lines of the input', async () => {
+      mocks.platform = 'ios';
+      await mount({ slashCommandManifest });
+      act(() => input().props.onChangeText('/model '));
+      const layer = () =>
+        renderer.root.findAllByProps({ testID: 'SlashCommandHintLayer' })[0];
+      const lines = () =>
+        layer().findAll((node) => node.props.numberOfLines != null)[0].props
+          .numberOfLines;
+      expect(lines()).toBe(1);
+      // Two lines of 20 between paddings of 8.
+      act(() =>
+        layer().props.onLayout({ nativeEvent: { layout: { height: 56 } } })
+      );
+      expect(lines()).toBe(2);
+    });
+
+    test('Enter accepts a candidate that changes the text', async () => {
+      const keys = await selecting('/model d', 'default');
+      await keys.press('Enter');
+      expect(keys.handleSlashCommandKey).toHaveBeenCalledWith('Enter');
+      expect(keys.sendPostFromDraft).not.toHaveBeenCalled();
+    });
+  });
+});
 
 const channelLinkAttachment = {
   type: 'reference',

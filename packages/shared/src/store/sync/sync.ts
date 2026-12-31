@@ -27,6 +27,7 @@ import {
   deskVersionSupportsSearch,
   deskVersionSupportsBotCommands,
   deskVersionSupportsBotModels,
+  deskVersionSupportsCommandCompletions,
   deskVersionKeepsDiscoveryCursor,
   activityVersionSupportsReactions,
   classifyDeskVersion,
@@ -825,6 +826,9 @@ export const syncAppInfo = async (
   api.setDeskSupportsBotModels(
     deskVersionSupportsBotModels(appInfo?.groupsVersion)
   );
+  api.setDeskSupportsCommandCompletions(
+    deskVersionSupportsCommandCompletions(appInfo?.groupsVersion)
+  );
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(appInfo?.groupsVersion)
   );
@@ -875,6 +879,9 @@ export const syncReactionSupport = async () => {
   api.setDeskSupportsSearch(deskVersionSupportsSearch(groupsVersion));
   api.setDeskSupportsBotCommands(deskVersionSupportsBotCommands(groupsVersion));
   api.setDeskSupportsBotModels(deskVersionSupportsBotModels(groupsVersion));
+  api.setDeskSupportsCommandCompletions(
+    deskVersionSupportsCommandCompletions(groupsVersion)
+  );
   api.setDeskKeepsDiscoveryCursor(
     deskVersionKeepsDiscoveryCursor(groupsVersion)
   );

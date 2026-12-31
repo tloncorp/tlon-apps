@@ -1,4 +1,4 @@
-/-  h=harness
+/-  h=harness, hc=harness-command
 /+  *test, cmd=harness-command, hl=harness, hs=harness-session, hj=harness-json,
     policy=harness-defaults, ht=harness-tools, auth=harness-auth
 |%
@@ -43,26 +43,41 @@
   |=  [arg=@t cfg=config:h defaults=config:h slots=(list @t)]
   ^-  [config=(unit config:h) body=@t]
   =/  v=view:h  *view:h
-  =/  out  (run:cmd ['model' arg] v(own (pinned cfg zdr.cfg), config cfg) defaults ~ | (connected slots))
+  =/  out  (run:cmd [%model %pick arg] v(own (pinned cfg zdr.cfg), config cfg) defaults ~ | (connected slots))
   :_  body.out
   (bind config.out |=(own=session-config:h (fill:hl own cfg(key ''))))
 ++  test-command-whitespace-and-model-path
-  =/  want=(unit command:cmd)  `['model' 'vendor/model']
-  (expect-eq !>(want) !>((parse:cmd ' \09/model vendor/model\0a')))
+  =/  want=(unit head:cmd)  `[%model %pick 'vendor/model']
+  (expect-eq !>(want) !>((given:cmd ' \09/model vendor/model\0a')))
 ++  test-paths-and-prose-are-not-commands
   %-  expect
-  !>  ?&  ?=(~ (parse:cmd '/tmp/file'))
-          ?=(~ (parse:cmd '//status'))
-          ?=(~ (parse:cmd 'please /stop'))
-          ?=(~ (parse:cmd '/'))
+  !>  ?&  ?=(~ (hear:cmd '/tmp/file'))
+          ?=(~ (hear:cmd '//status'))
+          ?=(~ (hear:cmd 'please /stop'))
+          ?=(~ (hear:cmd '/'))
       ==
 ++  test-only-exact-stop-interrupts
   (expect !>(&((stopping:cmd '/stop\0a') !(stopping:cmd '/stop now') !(stopping:cmd '/stopping'))))
+::  An undeclared slash word, a hand command the head does not carry out,
+::  and text naming a hand command without reading as it are all unknown.
 ++  test-unknown-command-is-local
-  =/  parsed  (need (parse:cmd '/unknown'))
-  =/  result  (run:cmd parsed *view:h builtin-config:policy ~ | disconnected)
-  %-  expect
-  !>(&(=(~ config.result) =('Unknown command. Send /help for the available commands.' body.result)))
+  =/  unknown  'Unknown command. Send /help for the available commands.'
+  ;:  weld
+      (expect-eq !>(`[%say 'unknown' unknown]) !>((hear:cmd '/unknown')))
+      (expect-eq !>(`[%say 'pending' unknown]) !>((hear:cmd '/pending')))
+      (expect-eq !>(`[%say 'allow' unknown]) !>((hear:cmd '/allow a b c')))
+  ==
+::  Text naming a head command without reading as it gets the usage its
+::  declaration gives.
+++  test-a-malformed-head-command-gets-its-declared-usage
+  ;:  weld
+      (expect-eq !>(`[%say 'status' 'Usage: /status']) !>((hear:cmd '/status now')))
+      (expect-eq !>(`[%say 'forget' 'Usage: /forget <name>']) !>((hear:cmd '/forget a b')))
+      %+  expect-eq  !>(`[%say 'remember' 'Usage: /remember <name> <text>'])
+      !>((hear:cmd '/remember name'))
+      %+  expect-eq  !>(`[%say 'models' 'Usage: /models [provider] [all|page]'])
+      !>((hear:cmd '/models openrouter 0'))
+  ==
 ::  The default's zero data retention is not copied into the choice.
 ++  test-model-command-pins-the-model-in-use-and-keeps-instructions-and-tools
   =/  defaults=config:h  builtin-config:policy
@@ -76,7 +91,7 @@
   =/  own=session-config:h  [~ | 'Keep me' ~[%clay]]
   =/  v=view:h  *view:h
   =/  result
-    (run:cmd ['model' 'vendor/other'] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
+    (run:cmd [%model %pick 'vendor/other'] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
   =/  pinned  (model-of:hl defaults(model 'vendor/other', max-context 800.000))
   (expect-eq !>(`own(model `pinned)) !>(config.result))
 ::  A provider switch on a conversation that uses the default pins it to the
@@ -86,9 +101,9 @@
   =/  own=session-config:h  [~ | system.defaults tools.defaults]
   =/  v=view:h  *view:h
   =.  v  v(own own, config (fill:hl own defaults))
-  =/  switched-out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v defaults ~ | (connected ~['openai']))
+  =/  switched-out  (run:cmd [%model %pick 'openai/gpt-6.1-sol'] v defaults ~ | (connected ~['openai']))
   =/  chosen  (need config.switched-out)
-  =/  back  (run:cmd ['model' 'default'] v(own chosen) defaults ~ | disconnected)
+  =/  back  (run:cmd [%model %default] v(own chosen) defaults ~ | disconnected)
   ;:  weld
       %+  expect-eq
         !>(`(model-of:hl (switched defaults openai-url ~ 'gpt-6.1-sol')))
@@ -122,13 +137,13 @@
   =/  cfg=config:h  builtin-config:policy
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions')
   =/  v=view:h  *view:h
-  =/  out  (run:cmd ['model' 'openrouter/openai/gpt-6.1-sol'] v(config cfg) cfg ~ | disconnected)
+  =/  out  (run:cmd [%model %pick 'openrouter/openai/gpt-6.1-sol'] v(config cfg) cfg ~ | disconnected)
   (expect-eq !>('Model set to: openrouter / openai/gpt-6.1-sol') !>(body.out))
 ++  test-unavailable-provider-keeps-current-model
   =/  cfg=config:h  builtin-config:policy
   =.  cfg  cfg(url 'https://openrouter.ai/api/v1/chat/completions')
   =/  v=view:h  *view:h
-  =/  out  (run:cmd ['model' 'openai/gpt-6.1-sol'] v(config cfg) cfg ~ | disconnected)
+  =/  out  (run:cmd [%model %pick 'openai/gpt-6.1-sol'] v(config cfg) cfg ~ | disconnected)
   (expect-eq !>(`(unit session-config:h)`~) !>(config.out))
 ::  with both OpenAI credentials, the API key is used only when the defaults
 ::  select it; otherwise the subscription.
@@ -308,14 +323,14 @@
   =.  cfg  cfg(system 'Keep me', tools ~[%clay], model 'old', fallbacks ~[['openrouter' 'old']])
   =/  defaults  cfg(url 'https://example.test/api', model 'new', max-context 123.456)
   =/  v=view:h  *view:h
-  =/  result  (run:cmd ['model' 'default'] v(own (pin:hl cfg), config cfg) defaults ~ | disconnected)
+  =/  result  (run:cmd [%model %default] v(own (pin:hl cfg), config cfg) defaults ~ | disconnected)
   (expect-eq !>(`[~ | 'Keep me' ~[%clay]]) !>(config.result))
 ++  test-model-says-whether-the-conversation-set-it
   =/  cfg=config:h  builtin-config:policy
   =/  v=view:h  *view:h
   =.  config.v  cfg
-  =/  following  (run:cmd ['model' ''] v(own [~ | system.cfg tools.cfg]) cfg ~ | disconnected)
-  =/  pinned  (run:cmd ['model' ''] v(own (pin:hl cfg)) cfg ~ | disconnected)
+  =/  following  (run:cmd [%model %show] v(own [~ | system.cfg tools.cfg]) cfg ~ | disconnected)
+  =/  pinned  (run:cmd [%model %show] v(own (pin:hl cfg)) cfg ~ | disconnected)
   ;:  weld
       (expect !>((find-sub:ht '(the default)' body.following)))
       (expect !>((find-sub:ht '(set for this conversation)' body.pinned)))
@@ -325,8 +340,8 @@
   =/  v=view:h  *view:h
   =.  config.v  cfg(tools ~[%clay])
   =/  granted=(list tool-grant:h)  ~[%clay %web %admin]
-  =/  owner  (evaluate:cmd ['status' ''] v cfg ~ ~ ~ granted & | disconnected)
-  =/  other  (evaluate:cmd ['status' ''] v cfg ~ ~ ~ ~ | | disconnected)
+  =/  owner  (evaluate:cmd [%status ~] v cfg ~ ~ ~ granted & | disconnected)
+  =/  other  (evaluate:cmd [%status ~] v cfg ~ ~ ~ ~ | | disconnected)
   =/  line  'Tool grants: 3 (owner turn: saved grants do not limit it)\0a'
   ;:  weld
       (expect-eq !>(~) !>(events.owner))
@@ -337,7 +352,7 @@
   =/  cfg  on-openrouter
   =/  v  *view:h
   =.  v  v(own (pin:hl cfg), config cfg)
-  =/  parsed=command:cmd  ['model' 'vendor/other']
+  =/  parsed=[%model p=model:hc]  [%model %pick 'vendor/other']
   =/  has-key  (connected ~['openrouter'])
   =/  proposed  (run:cmd parsed v cfg ~ | has-key)
   =/  result  (evaluate:cmd parsed v cfg ~ ~ ~ ~[%clay %web %admin] & | has-key)
@@ -350,12 +365,12 @@
   =.  cfg  cfg(url 'https://example.test/v1/chat/completions')
   =/  v  *view:h
   =.  v  v(own (pin:hl cfg), config cfg)
-  =/  result  (evaluate:cmd ['model' 'vendor/other'] v cfg ~ ~ ~ ~ & | disconnected)
+  =/  result  (evaluate:cmd [%model %pick 'vendor/other'] v cfg ~ ~ ~ ~ & | disconnected)
   =/  reply
     'Model unchanged. Could not check the model name because custom models cannot be listed here.'
   (expect-eq !>([`(list event:h)`~ reply]) !>(result))
 ++  test-command-model-validation
-  =/  result  (run:cmd ['model' 'two names'] *view:h builtin-config:policy ~ | disconnected)
+  =/  result  (run:cmd [%model %pick 'two names'] *view:h builtin-config:policy ~ | disconnected)
   (expect-eq !>(`(unit session-config:h)`~) !>(config.result))
 ::  A Tlon Default conversation is current as Tlon Default, not OpenRouter.
 ::  Its hosted key connects no provider, and a personal OpenRouter key is
@@ -385,7 +400,7 @@
     |=  [cfg=config:h slots=(list @t)]
     ^-  (each catalog-request:cmd @t)
     =/  v=view:h  *view:h
-    (models-request:cmd 'openrouter' v(own (pinned cfg |), config cfg) cfg | (connected slots))
+    (models-request:cmd ['openrouter' `1] v(own (pinned cfg |), config cfg) cfg | (connected slots))
   =/  personal=(each catalog-request:cmd @t)  [%& 'openrouter' 1 'openrouter']
   ;:  weld
       %+  expect-eq
@@ -457,7 +472,7 @@
   =/  v=view:h  *view:h
   =/  default
     |=  [mine=? theirs=?]
-    (run:cmd ['model' 'default'] v(own (pinned cfg mine), config cfg) cfg(zdr theirs) ~ | disconnected)
+    (run:cmd [%model %default] v(own (pinned cfg mine), config cfg) cfg(zdr theirs) ~ | disconnected)
   =/  plain  'Using the default model, including later changes: openrouter / gpt-6-luna'
   =/  expected
     |=  mine=?
@@ -477,7 +492,7 @@
   =/  v=view:h  *view:h
   =/  own=session-config:h  [~ | system.cfg tools.cfg]
   =/  private  cfg(zdr &)
-  =/  chosen  (need config:(run:cmd ['model' 'vendor/other'] v(own own, config (fill:hl own private)) private ~ | disconnected))
+  =/  chosen  (need config:(run:cmd [%model %pick 'vendor/other'] v(own own, config (fill:hl own private)) private ~ | disconnected))
   ;:  weld
       (expect-eq !>(|) !>(zdr.chosen))
       (expect-eq !>(&) !>(zdr:(fill:hl chosen private)))
@@ -492,14 +507,13 @@
   =/  v=view:h  *view:h
   =/  following=session-config:h  [~ | system.cfg tools.cfg]
   =/  zdr
-    |=  [arg=@t own=session-config:h defaults=config:h]
-    (run:cmd ['zdr' arg] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
-  =/  on  (zdr 'on' following cfg)
-  =/  pinned-on  (zdr 'on' (pinned cfg |) cfg)
-  =/  off  (zdr 'off' following(zdr &) cfg)
-  =/  off-private  (zdr 'off' following(zdr &) cfg(zdr &))
-  =/  shown  (zdr '' following(zdr &) cfg)
-  =/  bad  (zdr 'maybe' following cfg)
+    |=  [set=(unit ?) own=session-config:h defaults=config:h]
+    (run:cmd [%zdr set] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
+  =/  on  (zdr `& following cfg)
+  =/  pinned-on  (zdr `& (pinned cfg |) cfg)
+  =/  off  (zdr `| following(zdr &) cfg)
+  =/  off-private  (zdr `| following(zdr &) cfg(zdr &))
+  =/  shown  (zdr ~ following(zdr &) cfg)
   ;:  weld
       (expect-eq !>(`following(zdr &)) !>(config.on))
       (expect-eq !>('Zero data retention is now on for this conversation.') !>(body.on))
@@ -514,7 +528,8 @@
             ==
       !>(body.off-private)
       (expect-eq !>([~ 'Zero data retention: on (this conversation)']) !>(shown))
-      (expect-eq !>([~ 'Usage: /zdr, /zdr on or /zdr off']) !>(bad))
+      %+  expect-eq  !>(`[%say 'zdr' 'Usage: /zdr [on|off]'])
+      !>((hear:cmd '/zdr maybe'))
   ==
 ::  /zdr on is refused when the model the conversation would use next is not
 ::  on OpenRouter, its own choice or the default's; /zdr off is not.
@@ -524,20 +539,20 @@
   =/  anthropic  cfg(url anthropic-url)
   =/  v=view:h  *view:h
   =/  zdr
-    |=  [arg=@t own=session-config:h defaults=config:h]
-    (run:cmd ['zdr' arg] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
+    |=  [set=(unit ?) own=session-config:h defaults=config:h]
+    (run:cmd [%zdr set] v(own own, config (fill:hl own defaults)) defaults ~ | disconnected)
   =/  refusal  [~ 'Zero data retention routing requires OpenRouter.']
   ;:  weld
-      (expect-eq !>(refusal) !>((zdr 'on' (pinned anthropic |) cfg)))
-      (expect-eq !>(refusal) !>((zdr 'on' [~ | system.cfg tools.cfg] anthropic)))
-      (expect-eq !>(`(pinned anthropic |)) !>(config:(zdr 'off' (pinned anthropic &) cfg)))
+      (expect-eq !>(refusal) !>((zdr `& (pinned anthropic |) cfg)))
+      (expect-eq !>(refusal) !>((zdr `& [~ | system.cfg tools.cfg] anthropic)))
+      (expect-eq !>(`(pinned anthropic |)) !>(config:(zdr `| (pinned anthropic &) cfg)))
   ==
 ::  Only /zdr on and /zdr off change the conversation; bare /zdr reads it.
 ++  test-zdr-on-and-off-are-changes-and-bare-zdr-is-not
   ;:  weld
-      (expect !>((changing:cmd ['zdr' 'on'])))
-      (expect !>((changing:cmd ['zdr' 'off'])))
-      (expect-eq !>(|) !>((changing:cmd ['zdr' ''])))
+      (expect !>((changing:cmd [%zdr `&])))
+      (expect !>((changing:cmd [%zdr `|])))
+      (expect-eq !>(|) !>((changing:cmd [%zdr ~])))
   ==
 ::  /status and /model say whether the next request requires zero data
 ::  retention and whose setting asks for it.
@@ -548,8 +563,8 @@
   =/  line
     |=  [own=session-config:h theirs=?]
     =/  w  v(own own, config (fill:hl own cfg(zdr theirs)))
-    =/  status  body:(evaluate:cmd ['status' ''] w cfg(zdr theirs) ~ ~ ~ ~ | | disconnected)
-    =/  model  body:(run:cmd ['model' ''] w cfg(zdr theirs) ~ | disconnected)
+    =/  status  body:(evaluate:cmd [%status ~] w cfg(zdr theirs) ~ ~ ~ ~ | | disconnected)
+    =/  model  body:(run:cmd [%model %show] w cfg(zdr theirs) ~ | disconnected)
     =/  status-lines  (to-wain:format status)
     =/  model-lines  (to-wain:format model)
     ?>  =((snag 1 status-lines) (snag 1 model-lines))
@@ -574,7 +589,7 @@
   =/  v=view:h  *view:h
   =/  default
     |=  mine=?
-    (run:cmd ['model' 'default'] v(own (pinned cfg mine), config cfg) anthropic ~ | disconnected)
+    (run:cmd [%model %default] v(own (pinned cfg mine), config cfg) anthropic ~ | disconnected)
   ;:  weld
       (expect-eq !>([~ 'Zero data retention routing requires OpenRouter.']) !>((default &)))
       (expect-eq !>(`[~ | system.cfg tools.cfg]) !>(config:(default |)))
@@ -591,16 +606,16 @@
   =/  own  (pinned cfg |)
   =/  w  v(own own, config (fill:hl own cfg))
   =/  refusal  'Zero data retention routing requires OpenRouter.'
-  =/  taken  (run:cmd ['model' 'anthropic/claude-y'] w cfg ~ | (connected ~['anthropic']))
+  =/  taken  (run:cmd [%model %pick 'anthropic/claude-y'] w cfg ~ | (connected ~['anthropic']))
   ;:  weld
       %-  expect
-      !>((find-sub:ht refusal body:(run:cmd ['model' 'anthropic/claude-y'] w cfg ~ & (connected ~['anthropic']))))
+      !>((find-sub:ht refusal body:(run:cmd [%model %pick 'anthropic/claude-y'] w cfg ~ & (connected ~['anthropic']))))
       %+  expect-eq  !>(~)
-      !>(config:(run:cmd ['model' 'anthropic/claude-y'] w cfg ~ & (connected ~['anthropic'])))
+      !>(config:(run:cmd [%model %pick 'anthropic/claude-y'] w cfg ~ & (connected ~['anthropic'])))
       %+  expect-eq  !>(&)
       !>(?=(^ config.taken))
       %+  expect-eq  !>([~ refusal])
-      !>((run:cmd ['model' 'default'] w anthropic ~ & disconnected))
+      !>((run:cmd [%model %default] w anthropic ~ & disconnected))
   ==
 ++  test-the-status-line-says-when-the-source-requires-zdr
   =/  cfg=config:h  on-openrouter
@@ -608,18 +623,18 @@
   =/  v=view:h  *view:h
   =/  own  (pinned cfg |)
   =/  w  v(own own, config (fill:hl own cfg))
-  =/  status  body:(evaluate:cmd ['status' ''] w cfg ~ ~ ~ ~ | & disconnected)
+  =/  status  body:(evaluate:cmd [%status ~] w cfg ~ ~ ~ ~ | & disconnected)
   ;:  weld
       (expect-eq !>('Zero data retention: on (its source)') !>((snag 1 (to-wain:format status))))
-      (expect-eq !>([~ 'Zero data retention: on (its source)']) !>((run:cmd ['zdr' ''] w cfg ~ & disconnected)))
-      (expect-eq !>([~ 'Zero data retention: off']) !>((run:cmd ['zdr' ''] w cfg ~ | disconnected)))
+      (expect-eq !>([~ 'Zero data retention: on (its source)']) !>((run:cmd [%zdr ~] w cfg ~ & disconnected)))
+      (expect-eq !>([~ 'Zero data retention: off']) !>((run:cmd [%zdr ~] w cfg ~ | disconnected)))
   ==
 ++  test-zdr-off-says-when-the-source-still-requires-it
   =/  cfg=config:h  on-openrouter
   =.  fallbacks.cfg  ~
   =/  v=view:h  *view:h
   =/  own  (pinned cfg &)
-  =/  off  (run:cmd ['zdr' 'off'] v(own own, config (fill:hl own cfg)) cfg ~ & disconnected)
+  =/  off  (run:cmd [%zdr `|] v(own own, config (fill:hl own cfg)) cfg ~ & disconnected)
   ;:  weld
       (expect-eq !>(`own(zdr |)) !>(config.off))
       %+  expect-eq
@@ -637,23 +652,18 @@
   =/  v=view:h  *view:h
   =/  own  (pinned anthropic |)
   %+  expect-eq  !>([~ 'Zero data retention routing requires OpenRouter.'])
-  !>((run:cmd ['zdr' 'on'] v(own own, config (fill:hl own cfg)) cfg ~ | disconnected))
+  !>((run:cmd [%zdr `&] v(own own, config (fill:hl own cfg)) cfg ~ | disconnected))
 ++  test-only-changing-the-window-requires-configuration-authority
   ;:  weld
-      (expect !>((changing:cmd ['context' 'long'])))
-      (expect !>((changing:cmd ['context' 'default'])))
-      (expect-eq !>(|) !>((changing:cmd ['context' ''])))
+      (expect !>((changing:cmd [%context `%long])))
+      (expect !>((changing:cmd [%context `%default])))
+      (expect-eq !>(|) !>((changing:cmd [%context ~])))
   ==
 ::  /new resets the context and changes the conversation, so only a
 ::  speaker who may change it can use it. An argument is a usage error
-::  that resets nothing. Help and the advertised list name it after /compact.
+::  that resets nothing. Help and the advertised list name every head
+::  command in declared order, /new after /compact.
 ++  test-new-resets-the-context-and-takes-no-argument
-  =/  evaluate
-    |=  text=@t
-    %:  evaluate:cmd
-      (need (parse:cmd text))  *view:h  builtin-config:policy  ~  ~  ~  ~  |  |
-      disconnected
-    ==
   =/  ad  advertised:cmd
   ?>  ?=(%o -.ad)
   =/  listed  (~(got by p.ad) 'availableCommands')
@@ -663,18 +673,37 @@
     |=(command=json ?>(?=(%o -.command) (~(got by p.command) 'name')))
   ;:  weld
       %+  expect-eq  !>([`(list event:h)`~[[%context-reset ~]] 'New session started.'])
-      !>((evaluate '/new'))
-      (expect-eq !>([`(list event:h)`~ 'Usage: /new']) !>((evaluate '/new extra')))
-      (expect !>((changing:cmd ['new' ''])))
-      (expect !>((changing:cmd ['new' 'extra'])))
-      (expect !>(?=(^ (find "/new" (trip help:cmd)))))
+      !>(new-session:cmd)
+      (expect-eq !>(`[%run %new ~]) !>((hear:cmd '/new')))
+      (expect-eq !>(`[%say 'new' 'Usage: /new']) !>((hear:cmd '/new extra')))
+      (expect !>((changing:cmd [%new ~])))
+      (expect !>(?=(^ (find "/new — " (trip help:cmd)))))
       %+  expect-eq
         !>  ^-  (list json)
-            :~  s+'help'  s+'status'  s+'model'  s+'models'  s+'context'
+            :~  s+'help'  s+'status'  s+'model'  s+'models'  s+'zdr'  s+'context'
                 s+'compact'  s+'new'  s+'memory'  s+'remember'  s+'forget'
-                s+'work'  s+'stop'
+                s+'work'  s+'proactive'  s+'stop'
             ==
       !>(names)
+  ==
+::  Every form of /compact, /new, /remember, /forget and /models changes the
+::  conversation; /work stays open to a DM partner under their own
+::  Workspace permissions, and the bare /model, /memory, /zdr and /context
+::  only read.
+++  test-owner-only-commands-always-change-the-conversation
+  ;:  weld
+      %+  expect-eq
+        !>  ^-  (list ?)
+            ~[| | | & | | & & | & & | | |]
+      !>  %+  turn  head-commands:hc
+          |=(=command-entry:hc (owner-only:cmd name.command-entry))
+      (expect !>((changing:cmd [%models ~])))
+      (expect !>((changing:cmd [%work ~])))
+      (expect !>((changing:cmd [%model %list])))
+      (expect-eq !>(|) !>((changing:cmd [%model %show])))
+      (expect-eq !>(|) !>((changing:cmd [%memory %find 'x'])))
+      (expect !>((changing:cmd [%memory %turn |])))
+      (expect-eq !>(|) !>((changing:cmd [%proactive `&])))
   ==
 ::  A conversation inside another, as a thread is inside its DM or channel,
 ::  follows the model that conversation chose when it has none of its own:
@@ -690,20 +719,20 @@
   =/  own  (pinned cfg |)
   =/  x  v(own own, config (fill:hl own cfg))
   =/  refusal  'Zero data retention routing requires OpenRouter.'
-  =/  chosen  (run:cmd ['model' 'claude-other'] w cfg main | (connected ~['anthropic']))
+  =/  chosen  (run:cmd [%model %pick 'claude-other'] w cfg main | (connected ~['anthropic']))
   ;:  weld
       %-  expect
-      !>((find-sub:ht '(the main conversation\'s)' body:(run:cmd ['model' ''] w cfg main | disconnected)))
+      !>((find-sub:ht '(the main conversation\'s)' body:(run:cmd [%model %show] w cfg main | disconnected)))
       %-  expect
-      !>((find-sub:ht '(the default)' body:(run:cmd ['model' ''] w cfg ~ | disconnected)))
+      !>((find-sub:ht '(the default)' body:(run:cmd [%model %show] w cfg ~ | disconnected)))
       %+  expect-eq
         !>  :-  `following
             'Using the main conversation\'s model, including later changes: anthropic / claude-main'
-      !>((run:cmd ['model' 'default'] x cfg main | disconnected))
-      (expect-eq !>([~ refusal]) !>((run:cmd ['model' 'default'] x(own own(zdr &)) cfg main | disconnected)))
+      !>((run:cmd [%model %default] x cfg main | disconnected))
+      (expect-eq !>([~ refusal]) !>((run:cmd [%model %default] x(own own(zdr &)) cfg main | disconnected)))
       (expect-eq !>(&) !>((refuses-default:cmd own(zdr &) cfg main |)))
       (expect-eq !>(|) !>((refuses-default:cmd own(zdr &) cfg ~ |)))
-      (expect-eq !>([~ refusal]) !>((run:cmd ['zdr' 'on'] w cfg main | disconnected)))
+      (expect-eq !>([~ refusal]) !>((run:cmd [%zdr `&] w cfg main | disconnected)))
       %+  expect-eq  !>(anthropic-url)
       !>(url:(need model:(need config.chosen)))
   ==

@@ -1,13 +1,13 @@
 /-  d=story, t=harness-tlon, a=activity-ver
 /+  *test, input=harness-tlon-input, story=harness-tlon-story, cmd=harness-command,
-    p=harness-tlon-policy
+    p=harness-tlon-policy, parser=harness-command-parser
 |%
 ++  test-leading-native-address-allows-shared-command-parser
   =/  source=story:d  ~[[%inline ~[[%ship ~lux] ' /remember project Keep it small.']]]
   =/  text  (text:input ~lux source)
   %-  expect
   !>  ?&  =('/remember project Keep it small.' text)
-          =(`['remember' 'project Keep it small.'] (parse:cmd text))
+          =(`[%run %remember 'project' 'Keep it small.'] (hear:cmd text))
       ==
 ++  test-leading-whitespace-and-split-plain-text
   =/  source=story:d  ~[[%inline ~[' ' [%ship ~lux] '  ' '/mem' 'ory']]]
@@ -37,7 +37,7 @@
 ++  test-paths-and-escapes-still-use-the-head-parser
   =/  path=story:d  ~[[%inline ~[[%ship ~lux] ' /tmp/file']]]
   =/  escaped=story:d  ~[[%inline ~[[%ship ~lux] ' //remember project no']]]
-  (expect !>(&(=(~ (parse:cmd (text:input ~lux path))) =(~ (parse:cmd (text:input ~lux escaped))))))
+  (expect !>(&(=(~ (hear:cmd (text:input ~lux path))) =(~ (hear:cmd (text:input ~lux escaped))))))
 ++  test-address-normalization-never-grants-social-admission
   ::  Owner-listen off in the channel keeps the owner rule out of this.
   =/  =policy:t  [& `~nec ~ %mentions ~ ~ ~ ~ & (malt ~[[[%chat ~nec %test] |]]) ~]
@@ -65,7 +65,7 @@
 ++  observed
   |=  in=input:t
   ^-  @t
-  ?^  (parse:cmd text.in)  text.in
+  ?^  (slashed:parser text.in)  text.in
   (attribute:input actor.in ~ to.in text.in)
 ++  test-an-unmentioned-plain-command-from-the-owner-is-a-command
   =/  heard  (owner-says ~[[%inline ~['/stop']]])
@@ -87,7 +87,7 @@
       =/  heard  (owner-says content)
       ?~  heard  |
       =/  text  (observed u.heard)
-      ?&  =(~ (parse:cmd text))
+      ?&  =(~ (hear:cmd text))
           =(text (attribute:input ~nec ~ to.u.heard (story-to-text:story content)))
           =('~nec: ' (end 3^6 text))
       ==
@@ -116,7 +116,7 @@
       %+  expect-eq
         !>('~bus: /tmp/file is broken')
       !>((attribute:input ~bus ~ room '/tmp/file is broken'))
-      (expect-eq !>(~) !>((parse:cmd '/tmp/file is broken')))
+      (expect-eq !>(~) !>((hear:cmd '/tmp/file is broken')))
   ==
 ::  A display name is its ship's own words: it is shown beside the ship, cut
 ::  to size and without the characters the label itself is written in.

@@ -270,32 +270,42 @@ export class BotModelReadError extends Error {
   }
 }
 
-const CATALOG_READ_TIMEOUT_MS = 30_000;
+// How long a read through the owner's %steward waits for the bot's answer.
+export const BOT_READ_TIMEOUT_MS = 30_000;
 
-async function readCatalog<T>(
+/**
+ * Runs a one-answer read of a bot through the owner's %steward, turning a
+ * missing answer into the error `fail` makes for its reason.
+ */
+export async function readFromBot<T>(
   read: () => Promise<T>,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  fail: (
+    reason: BotModelReadFailure,
+    reported: boolean,
+    cause?: unknown
+  ) => Error
 ): Promise<T> {
-  if (signal?.aborted) throw new BotModelReadError('aborted', false);
+  if (signal?.aborted) throw fail('aborted', false);
   // A desk known not to serve the read refuses it here, unsent.
   const answer = read();
   try {
     return await answer;
   } catch (error) {
-    if (signal?.aborted) {
-      throw new BotModelReadError('aborted', false, { cause: error });
-    }
+    if (signal?.aborted) throw fail('aborted', false, error);
     // subscribeOnce rejects with these two strings. It counts a timeout and
     // reports any other failure itself, but not a quit.
-    if (error === 'timeout') {
-      throw new BotModelReadError('timeout', true, { cause: error });
-    }
-    if (error === 'quit') {
-      throw new BotModelReadError('lost', false, { cause: error });
-    }
-    throw new BotModelReadError('nack', true, { cause: error });
+    if (error === 'timeout') throw fail('timeout', true, error);
+    if (error === 'quit') throw fail('lost', false, error);
+    throw fail('nack', true, error);
   }
 }
+
+const catalogFailure = (
+  reason: BotModelReadFailure,
+  reported: boolean,
+  cause?: unknown
+) => new BotModelReadError(reason, reported, { cause });
 
 function toFailure(answer: ub.StewardCatalogError): BotModelCatalogFailure {
   return {
@@ -320,17 +330,18 @@ export async function getBotModelProviders({
   address: string;
   signal?: AbortSignal;
 }): Promise<BotModelOffer> {
-  const answer = await readCatalog(
+  const answer = await readFromBot(
     () =>
       subscribeOnceRequest(
         steward.modelsCatalogProviders
       )<ub.StewardCatalogOffer>(
         { bot, requestId: mintRequestId(), address: encodeString(address) },
-        CATALOG_READ_TIMEOUT_MS,
+        BOT_READ_TIMEOUT_MS,
         undefined,
         { signal }
       ),
-    signal
+    signal,
+    catalogFailure
   );
   if ('error' in answer) return toFailure(answer);
   return { type: 'providers', ...answer.providers };
@@ -351,7 +362,7 @@ export async function getBotModelListing({
   address: string;
   signal?: AbortSignal;
 }): Promise<BotModelListing> {
-  const answer = await readCatalog(
+  const answer = await readFromBot(
     () =>
       subscribeOnceRequest(
         steward.modelsCatalogListing
@@ -362,11 +373,12 @@ export async function getBotModelListing({
           provider: encodeString(provider),
           address: encodeString(address),
         },
-        CATALOG_READ_TIMEOUT_MS,
+        BOT_READ_TIMEOUT_MS,
         undefined,
         { signal }
       ),
-    signal
+    signal,
+    catalogFailure
   );
   if ('error' in answer) return toFailure(answer);
   return { type: 'models', ...answer.models };

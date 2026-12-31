@@ -10,27 +10,25 @@
   ^-  source:m
   ['first' 0v1 1 ~2026.10.7 '~zod']
 ++  saved
-  (command:api everything:mem *state:m source 'remember' 'project Keep the project small.')
+  (command:api everything:mem *state:m source [%remember 'project' 'Keep the project small.'])
 ++  test-commands-share-inspect-correct-and-forget
   =/  saved-result  saved
   =/  db  db.saved-result
-  =/  inspected  (command:api everything:mem db source 'memory' 'project')
-  =/  edited  (command:api everything:mem db source 'remember' 'project Keep the project modular.')
-  =/  forgotten  (command:api everything:mem db.edited source 'forget' 'project')
-  =/  bad  (command:api everything:mem db source 'forget' 'project extra')
+  =/  inspected  (command:api everything:mem db source [%memory %find 'project'])
+  =/  edited  (command:api everything:mem db source [%remember 'project' 'Keep the project modular.'])
+  =/  forgotten  (command:api everything:mem db.edited source [%forget 'project'])
   =/  found  (find "Keep the project small." (trip body.inspected))
   ;:  weld
       (expect !>(?=(^ edit.saved-result)))
       (expect !>(?=(^ found)))
       (expect-eq !>(2) !>(revision:(~(got by records.db.edited) 'project')))
       (expect-eq !>(~) !>(body.value:(~(got by records.db.forgotten) 'project')))
-      (expect-eq !>(db) !>(db.bad))
   ==
 ++  test-disabled-conversations-cannot-read-or-write
-  =/  off  (command:api everything:mem db:saved source 'memory' 'off')
-  =/  read  (command:api everything:mem db.off source 'memory' 'project')
-  =/  write  (command:api everything:mem db.off source 'remember' 'second Another fact.')
-  =/  on  (command:api everything:mem db.off source 'memory' 'on')
+  =/  off  (command:api everything:mem db:saved source [%memory %turn |])
+  =/  read  (command:api everything:mem db.off source [%memory %find 'project'])
+  =/  write  (command:api everything:mem db.off source [%remember 'second' 'Another fact.'])
+  =/  on  (command:api everything:mem db.off source [%memory %turn &])
   ;:  weld
       (expect-eq !>(db.off) !>(db.read))
       (expect-eq !>(db.off) !>(db.write))
@@ -109,11 +107,11 @@
   =/  owner  `reach:mem`[& 'owner-dm' places ~ nobody:mem all-channels:mem]
   =/  in-channel=source:m  ['chan' 0v1 1 ~2026.10.7 '~nec']
   =/  in-dm=source:m  ['owner-dm' 0v2 1 ~2026.10.8 '~ten']
-  =/  shared  (command:api channel *state:m in-channel 'remember' 'standup Standup is at nine.')
-  =/  same  (command:api owner db.shared in-dm 'remember' 'standup Standup is at nine.')
-  =/  moved  (command:api owner db.shared in-dm 'remember' 'standup Standup is at ten.')
-  =/  after  (command:api channel db.moved in-channel 'remember' 'standup Standup is at eleven.')
-  =/  read  (command:api channel db.moved in-channel 'memory' 'standup')
+  =/  shared  (command:api channel *state:m in-channel [%remember 'standup' 'Standup is at nine.'])
+  =/  same  (command:api owner db.shared in-dm [%remember 'standup' 'Standup is at nine.'])
+  =/  moved  (command:api owner db.shared in-dm [%remember 'standup' 'Standup is at ten.'])
+  =/  after  (command:api channel db.moved in-channel [%remember 'standup' 'Standup is at eleven.'])
+  =/  read  (command:api channel db.moved in-channel [%memory %find 'standup'])
   ;:  weld
       (expect-eq !>('Memory saved.') !>(body.shared))
       (expect-eq !>('Memory saved.') !>(body.same))
@@ -123,5 +121,26 @@
       (expect-eq !>(unavailable:mem) !>(body.after))
       (expect-eq !>(db.moved) !>(db.after))
       (expect-eq !>('No matching shared memories.') !>(body.read))
+  ==
+::  The names a conversation sees of the facts not forgotten, newest
+::  first, each with its text on one line cut on a character boundary.
+::  A channel misses the owner's private fact and the one it forgot.
+++  test-listed
+  =/  channel  `reach:mem`[| 'chan' places ~ nobody:mem no-channels:mem]
+  =/  owner  `reach:mem`[& 'owner-dm' places ~ nobody:mem all-channels:mem]
+  =/  in-channel=source:m  ['chan' 0v1 1 ~2026.10.7 '~nec']
+  =/  in-dm=source:m  ['owner-dm' 0v2 1 ~2026.10.8 '~ten']
+  =/  long=@t  (rap 3 (snoc (reap 127 'a') 'é'))
+  =/  db  db:(command:api channel *state:m in-channel [%remember 'standup' 'Standup\0ais at nine.'])
+  =.  db  db:(command:api owner db in-dm [%remember 'secret' 'Owner only.'])
+  =.  db  db:(command:api channel db in-channel [%remember 'long' long])
+  =.  db  db:(command:api channel db in-channel [%remember 'gone' 'Old.'])
+  =.  db  db:(command:api channel db in-channel [%forget 'gone'])
+  =/  cut=@t  (rap 3 (reap 127 'a'))
+  ;:  weld
+      %+  expect-eq  !>(`(list [@t @t])`~[['long' cut] ['standup' 'Standup is at nine.']])
+      !>((listed:mem channel db 1.024))
+      %+  expect-eq  !>(`(list [@t @t])`~[['long' cut] ['secret' 'Owner only.']])
+      !>((listed:mem owner db 2))
   ==
 --

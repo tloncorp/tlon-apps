@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isWeb } from 'tamagui';
 
 import { useBotCommandList } from '../../../features/botCommands/useBotCommandLists';
+import { useBotCommandValuesSource } from '../../../features/botCommands/useBotCommandValues';
 import { useBotModelTrigger } from '../../../features/botModels/useBotModelTrigger';
 import BareChatInput from '../BareChatInput';
 import { DmContextGauge } from '../MessageInput/ContextGauge';
@@ -39,6 +40,9 @@ export function ChatInput({
     group,
     publishedCommands
   );
+  const slashCommandValuesSource = useBotCommandValuesSource(channel);
+  const { data: completionsDisabled } =
+    store.useBotCommandCompletionsDisabled();
   const botModel = useBotModelTrigger(channel);
 
   return (
@@ -69,6 +73,8 @@ export function ChatInput({
         showWayfindingTooltip={showWayfindingTooltip}
         showBotMentionTooltip={showBotMentionTooltip}
         slashCommandManifest={slashCommandManifest}
+        slashCommandValuesSource={slashCommandValuesSource}
+        completeSlashCommandArguments={!completionsDisabled}
         beforeSend={
           isWeb && !isWindowNarrow && channel.type === 'dm' ? (
             <DmContextGauge key={channel.id} channelId={channel.id} />

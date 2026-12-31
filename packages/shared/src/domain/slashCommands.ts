@@ -1,4 +1,4 @@
-import type { StewardCommand } from '@tloncorp/api';
+import type { StewardCommand, StewardCommandArg } from '@tloncorp/api';
 
 export type BotAgentType = 'openclaw' | 'hermes' | 'harness';
 
@@ -20,6 +20,9 @@ export interface SlashCommandOption {
   hint?: string;
   // Answered only for the bot's owner. Set on the Harness list only.
   ownerOnly?: boolean;
+  // The arguments the bot declares, which the composer completes. Only a
+  // published Harness list has them.
+  args?: StewardCommandArg[];
 }
 
 export interface SlashCommandManifest {
@@ -513,6 +516,22 @@ const HARNESS_RUNTIME_COMMANDS: SlashCommandOption[] = [
     keywords: ['halt', 'cancel', 'interrupt'],
     priority: 12,
   },
+  {
+    command: '/zdr',
+    title: 'Zero data retention',
+    subtitle: 'Show or set zero data retention routing',
+    icon: 'Settings',
+    keywords: ['privacy', 'retention', 'routing'],
+    priority: 13,
+  },
+  {
+    command: '/proactive',
+    title: 'Proactive messages',
+    subtitle: 'Show or set unprompted messages in your DM',
+    icon: 'Settings',
+    keywords: ['unprompted', 'initiative', 'messages'],
+    priority: 14,
+  },
 ];
 
 // The owner's commands that Harness's Tlon hand handles in a DM before a
@@ -529,7 +548,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List pending approval requests',
     icon: 'Clock',
     keywords: ['approval', 'requests', 'owner'],
-    priority: 13,
+    priority: 15,
     ownerOnly: true,
   },
   {
@@ -538,7 +557,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Approve a pending request by id',
     icon: 'Checkmark',
     keywords: ['approve', 'approval', 'request'],
-    priority: 14,
+    priority: 16,
     ownerOnly: true,
   },
   {
@@ -547,7 +566,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Decline a pending request by id',
     icon: 'Close',
     keywords: ['deny', 'decline', 'approval', 'request'],
-    priority: 15,
+    priority: 17,
     ownerOnly: true,
   },
   {
@@ -556,7 +575,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Block a ship and deny its pending request',
     icon: 'EyeClosed',
     keywords: ['block', 'deny', 'ship', 'approval'],
-    priority: 16,
+    priority: 18,
     ownerOnly: true,
   },
   {
@@ -565,7 +584,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'List currently banned ships',
     icon: 'EyeClosed',
     keywords: ['blocked', 'ships', 'list'],
-    priority: 17,
+    priority: 19,
     ownerOnly: true,
   },
   {
@@ -574,7 +593,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Remove a ship from the ban list',
     icon: 'EyeOpen',
     keywords: ['unblock', 'ship', 'allow'],
-    priority: 18,
+    priority: 20,
     ownerOnly: true,
   },
   {
@@ -583,7 +602,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: "Take back a ship's access in one place",
     icon: 'Close',
     keywords: ['remove', 'access', 'grant', 'ship'],
-    priority: 19,
+    priority: 21,
     ownerOnly: true,
   },
   {
@@ -592,7 +611,7 @@ const HARNESS_TLON_COMMANDS: SlashCommandOption[] = [
     subtitle: 'Turn owner-listen on or off, in a DM with the bot',
     icon: 'Command',
     keywords: ['owner', 'listen', 'channel', 'mute'],
-    priority: 20,
+    priority: 22,
     ownerOnly: true,
   },
 ];
@@ -652,17 +671,21 @@ function titleFromName(name: string): string {
 }
 
 /**
- * The popup's list for a Harness bot from the list it publishes, in the bot's
- * order and with its descriptions. The bot does not publish an icon, a title
- * or search keywords, so a command the static list knows takes its own, and
- * one it does not gets a title made from its name and the generic icon.
+ * The popup's list for a Harness bot from the list it publishes, with its
+ * descriptions, heaviest first and then by name. The bot does not publish an
+ * icon, a title or search keywords, so a command the static list knows takes
+ * its own, and one it does not gets a title made from its name and the
+ * generic icon.
  */
 export function buildPublishedHarnessManifest(
   published: readonly StewardCommand[]
 ): SlashCommandManifest {
+  const ordered = [...published].sort(
+    (a, b) => (b.weight ?? 0) - (a.weight ?? 0) || a.name.localeCompare(b.name)
+  );
   return {
     agent: 'harness',
-    commands: published.map((entry, index) => {
+    commands: ordered.map((entry, index) => {
       const command = `/${entry.name}` as const;
       const known = HARNESS_DECORATIONS.get(command);
       return {
@@ -674,6 +697,7 @@ export function buildPublishedHarnessManifest(
         priority: index + 1,
         hint: entry.hint,
         ownerOnly: entry.ownerOnly,
+        args: entry.args,
       };
     }),
   };
