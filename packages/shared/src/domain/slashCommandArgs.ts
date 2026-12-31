@@ -11,12 +11,22 @@ export interface SlashCommandWithArgs {
   args?: readonly StewardCommandArg[];
 }
 
+/** An argument the user writes themselves rather than picks. */
+export type SlashCommandFreeKind = 'word' | 'numb' | 'ship' | 'line';
+
+/** What a candidate is: a fixed word, a subcommand, or a word of the user's own. */
+export type SlashCommandArgumentKind = 'tell' | 'cmd' | SlashCommandFreeKind;
+
 export interface SlashCommandArgumentCandidate {
   value: string;
+  kind: SlashCommandArgumentKind;
   // A subcommand's description; a fixed word has none.
   description?: string;
   // Another argument may follow it, so selecting it adds a space.
   more: boolean;
+  // The word as the user typed it, read as a free kind; selecting it changes
+  // nothing.
+  own?: boolean;
 }
 
 export interface SlashCommandArgumentCompletion {
@@ -30,8 +40,12 @@ export interface SlashCommandArgumentCompletion {
   end: number;
   // The candidates that start with `query`, in the bot's order of preference.
   candidates: SlashCommandArgumentCandidate[];
-  // How many there are before `query` filters them.
+  // How many fixed candidates there are before `query` filters them.
   total: number;
+  // Beside fixed candidates, the kind of word the user may write instead,
+  // named when nothing typed is offered as their own and no candidate is
+  // typed in full; null otherwise.
+  freeKind: SlashCommandFreeKind | null;
 }
 
 export interface SlashCommandArgumentSelection {
@@ -107,6 +121,12 @@ function advance(state: ParseState, word: string): ParseState[] {
   return next;
 }
 
+function isFreeKind(type: StewardCommandArgType): type is SlashCommandFreeKind {
+  return (
+    type === 'word' || type === 'numb' || type === 'ship' || type === 'line'
+  );
+}
+
 function addCandidate(
   out: SlashCommandArgumentCandidate[],
   earlier: StewardCommandArgType[],
@@ -117,13 +137,16 @@ function addCandidate(
   out.push(candidate);
 }
 
-// What the parser could read next from each state, in order of preference.
+// What the parser could read next from each state, in order of preference:
+// the fixed words and subcommands, and the kinds the user writes themselves.
 function offers(states: ParseState[]): {
   help: string | null;
   candidates: SlashCommandArgumentCandidate[];
+  free: SlashCommandFreeKind[];
 } {
   let help: string | null = null;
   const candidates: SlashCommandArgumentCandidate[] = [];
+  const free: SlashCommandFreeKind[] = [];
   const earlier: StewardCommandArgType[] = [];
   for (const state of states) {
     if (state === 'line') continue;
@@ -134,19 +157,25 @@ function offers(states: ParseState[]): {
       const subsRead = restIsOptional(entries, i);
       for (const type of alternatives(entry.type)) {
         if (typeof type === 'object' && 'tell' in type) {
-          addCandidate(candidates, earlier, { value: type.tell, more });
+          addCandidate(candidates, earlier, {
+            value: type.tell,
+            kind: 'tell',
+            more,
+          });
         } else if (typeof type === 'object' && 'cmd' in type) {
           if (!subsRead) continue;
           for (const sub of type.cmd) {
             addCandidate(candidates, earlier, {
               value: sub.name,
+              kind: 'cmd',
               description: sub.description,
               more: sub.args.length > 0,
             });
           }
-        } else if (type === 'line') {
-          if (!subsRead) continue;
-        } else if (type !== 'word' && type !== 'numb' && type !== 'ship') {
+        } else if (isFreeKind(type)) {
+          if (type === 'line' && !subsRead) continue;
+          if (!free.includes(type)) free.push(type);
+        } else {
           continue;
         }
         help ??= entry.help || null;
@@ -155,7 +184,40 @@ function offers(states: ParseState[]): {
       if (!entry.optional) break;
     }
   }
-  return { help, candidates };
+  return { help, candidates, free };
+}
+
+// The words before the cursor, split as the parser reads them, and where the
+// parser stands after the finished ones. Null when the text is not a known
+// command with arguments or the cursor is still in its name.
+function readCommand(
+  text: string,
+  cursor: number,
+  commands: readonly SlashCommandWithArgs[]
+): {
+  command: SlashCommandWithArgs;
+  // The word at the cursor, if the cursor is in one.
+  typing: { word: string; start: number } | undefined;
+  states: ParseState[];
+} | null {
+  if (text[0] !== '/') return null;
+  const head = text.slice(0, cursor);
+  const nameEnd = head.search(WHITE);
+  if (nameEnd === -1) return null;
+  const command = commands.find((c) => c.command === head.slice(0, nameEnd));
+  if (!command?.args?.length) return null;
+
+  const words = [...head.slice(nameEnd).matchAll(WORDS)].map((match) => ({
+    word: match[0],
+    start: nameEnd + (match.index ?? 0),
+  }));
+  const typing = WHITE.test(head[head.length - 1]) ? undefined : words.pop();
+
+  let states: ParseState[] = [{ entries: command.args, from: 0 }];
+  for (const { word } of words) {
+    states = states.flatMap((state) => advance(state, word));
+  }
+  return { command, typing, states };
 }
 
 /**
@@ -171,44 +233,73 @@ export function completeSlashCommandArgument(
   cursor: number,
   commands: readonly SlashCommandWithArgs[]
 ): SlashCommandArgumentCompletion | null {
-  if (text[0] !== '/') return null;
-  const head = text.slice(0, cursor);
-  const nameEnd = head.search(WHITE);
-  if (nameEnd === -1) return null;
-  const command = commands.find((c) => c.command === head.slice(0, nameEnd));
-  if (!command?.args?.length) return null;
-
-  const words = [...head.slice(nameEnd).matchAll(WORDS)].map((match) => ({
-    word: match[0],
-    start: nameEnd + (match.index ?? 0),
-  }));
-  const typing = WHITE.test(head[head.length - 1]) ? null : words.pop();
+  const read = readCommand(text, cursor, commands);
+  if (!read) return null;
+  const { command, typing, states } = read;
   const start = typing?.start ?? cursor;
   const query = typing?.word ?? '';
   const end =
     cursor + (text.slice(cursor).match(/^[^ \t\n\r]*/)?.[0].length ?? 0);
 
-  let states: ParseState[] = [{ entries: command.args, from: 0 }];
-  for (const { word } of words) {
-    states = states.flatMap((state) => advance(state, word));
-  }
-
-  const { help, candidates } = offers(states);
+  const { help, candidates, free } = offers(states);
   if (help === null && candidates.length === 0) return null;
   const typed = query.toLowerCase();
-  const fitting = candidates.filter((c) => c.value.startsWith(typed));
-  // A word typed out in full needs no list, and one left open would take the
-  // Enter that should send the message.
-  if (fitting.length === 1 && fitting[0].value === query) return null;
+  // A word typed out in full leads, ahead of longer words it begins, so it is
+  // the one Enter stands on.
+  const fitting = candidates
+    .filter((c) => c.value.startsWith(typed))
+    .sort((a, b) => Number(b.value === query) - Number(a.value === query));
+
+  // Where the user may also write a word of their own beside the fixed
+  // choices, say so: as a candidate for what is typed, or by naming the kind
+  // that could be.
+  let freeKind: SlashCommandFreeKind | null = null;
+  const shown = [...fitting];
+  if (
+    candidates.length > 0 &&
+    free.length > 0 &&
+    !fitting.some((c) => c.value === query)
+  ) {
+    const kind = query ? free.find((type) => reads(type, query)) : undefined;
+    if (kind) {
+      shown.push({ value: query, kind, more: false, own: true });
+    } else {
+      freeKind = free[0];
+    }
+  }
   return {
     command: command.command,
     help,
     query,
     start,
     end,
-    candidates: fitting,
+    candidates: shown,
     total: candidates.length,
+    freeKind,
   };
+}
+
+/**
+ * The arguments still to come after the cursor, as the bot's usage line
+ * writes them: `<help>` for a needed one, `[help]` for an optional one. Null
+ * unless the cursor ends the text after whitespace, the words typed so far
+ * parse, and something other than the rest of a `line` can follow.
+ */
+export function slashCommandArgumentHint(
+  text: string,
+  cursor: number,
+  commands: readonly SlashCommandWithArgs[]
+): string | null {
+  if (cursor !== text.length || !WHITE.test(text[cursor - 1] ?? '')) {
+    return null;
+  }
+  const state = readCommand(text, cursor, commands)?.states[0];
+  if (!state || state === 'line') return null;
+  const rest = state.entries.slice(state.from);
+  if (rest.length === 0) return null;
+  return rest
+    .map((entry) => (entry.optional ? `[${entry.help}]` : `<${entry.help}>`))
+    .join(' ');
 }
 
 /**

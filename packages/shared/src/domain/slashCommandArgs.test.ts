@@ -5,6 +5,7 @@ import { harnessCommands, workCommands } from '../test/harnessCommandsFixture';
 import {
   applySlashCommandArgument,
   completeSlashCommandArgument,
+  slashCommandArgumentHint,
 } from './slashCommandArgs';
 import { buildPublishedHarnessManifest } from './slashCommands';
 
@@ -25,32 +26,39 @@ describe('completeSlashCommandArgument', () => {
       start: 5,
       end: 5,
       candidates: [
-        { value: 'on', more: false },
-        { value: 'off', more: false },
+        { value: 'on', kind: 'tell', more: false },
+        { value: 'off', kind: 'tell', more: false },
       ],
       total: 2,
+      freeKind: null,
     });
   });
 
-  test('the typed part of a word filters, a free line beside it offers nothing', () => {
+  test('the typed part of a word filters, and the word itself may be sent as text', () => {
     expect(complete('/memory o')).toMatchObject({
       help: 'switch or query',
       query: 'o',
       start: 8,
       end: 9,
-      candidates: [{ value: 'on' }, { value: 'off' }],
+      candidates: [
+        { value: 'on' },
+        { value: 'off' },
+        { value: 'o', kind: 'line', more: false, own: true },
+      ],
       total: 2,
+      freeKind: null,
     });
-    expect(values('/memory of')).toEqual(['off']);
+    expect(values('/memory of')).toEqual(['off', 'of']);
   });
 
   test('a fork offers its fixed words and subcommands in order', () => {
     expect(complete('/model ')).toMatchObject({
       help: 'model or provider/model',
       candidates: [
-        { value: 'list', more: false },
+        { value: 'list', kind: 'tell', more: false },
         {
           value: 'default',
+          kind: 'cmd',
           description: 'Follow the default model, including later changes',
           more: true,
         },
@@ -77,6 +85,7 @@ describe('completeSlashCommandArgument', () => {
     expect(result?.candidates).toEqual(
       workCommands.map((sub) => ({
         value: sub.name,
+        kind: 'cmd',
         description: sub.description,
         more: true,
       }))
@@ -86,6 +95,7 @@ describe('completeSlashCommandArgument', () => {
       'task',
       'task-new',
       'task-send',
+      'ta',
     ]);
   });
 
@@ -126,7 +136,7 @@ describe('completeSlashCommandArgument', () => {
       candidates: [{ value: 'dm', more: false }],
     });
     expect(complete('/revoke SAMPEL-palnet ')?.candidates).toEqual([
-      { value: 'dm', more: false },
+      { value: 'dm', kind: 'tell', more: false },
     ]);
     // Not a ship, so the message cannot read.
     expect(complete('/revoke 123 ')).toBeNull();
@@ -182,7 +192,7 @@ describe('completeSlashCommandArgument', () => {
       query: 'de',
       start: 7,
       end: 11,
-      candidates: [{ value: 'default' }],
+      candidates: [{ value: 'default' }, { value: 'de', own: true }],
     });
     expect(completeSlashCommandArgument(text, 3, commands)).toBeNull();
   });
@@ -222,6 +232,96 @@ describe('completeSlashCommandArgument', () => {
   });
 });
 
+describe("a word of the user's own beside fixed choices", () => {
+  const own = (text: string) =>
+    complete(text)?.candidates.find((candidate) => candidate.own);
+
+  test('with nothing typed, the free kind is named', () => {
+    expect(complete('/memory ')?.freeKind).toBe('line');
+    expect(complete('/model ')?.freeKind).toBe('word');
+    expect(complete('/revoke ~nec ')?.freeKind).toBe('word');
+    expect(complete('/owner-listen ')?.freeKind).toBe('word');
+    expect(complete('/models openai ')?.freeKind).toBe('numb');
+    expect(complete('/work ')?.freeKind).toBe('word');
+  });
+
+  test('a typed word that reads as the free kind is offered last, as typed', () => {
+    expect(complete('/memory what')).toMatchObject({
+      candidates: [{ value: 'what', kind: 'line', more: false, own: true }],
+      total: 2,
+      freeKind: null,
+    });
+    expect(own('/model gpt-5')).toMatchObject({ value: 'gpt-5', kind: 'word' });
+    expect(own('/revoke ~nec d')).toMatchObject({ value: 'd', kind: 'word' });
+    expect(values('/owner-listen a')).toEqual(['all', 'a']);
+    expect(own('/models openai 3')).toMatchObject({ value: '3', kind: 'numb' });
+    expect(own('/work raw')).toMatchObject({ value: 'raw', kind: 'word' });
+  });
+
+  test('a word that fits no free kind names the kind instead', () => {
+    expect(complete('/models openai x')).toMatchObject({
+      candidates: [],
+      total: 1,
+      freeKind: 'numb',
+    });
+  });
+
+  test("a fixed word typed in full is not offered again as the user's own", () => {
+    expect(complete('/work task')).toMatchObject({
+      candidates: [
+        { value: 'task' },
+        { value: 'tasks' },
+        { value: 'task-new' },
+        { value: 'task-send' },
+      ],
+      freeKind: null,
+    });
+  });
+
+  test('applying it leaves the text as it is', () => {
+    const text = '/memory what';
+    const completion = complete(text)!;
+    expect(
+      applySlashCommandArgument(text, completion, completion.candidates[0])
+    ).toEqual({ text, delta: 0, cursorPosition: text.length });
+  });
+
+  test('arguments with no fixed choices show only their help', () => {
+    expect(complete('/remember ')).toMatchObject({
+      candidates: [],
+      freeKind: null,
+    });
+    expect(complete('/forget na')).toMatchObject({
+      candidates: [],
+      freeKind: null,
+    });
+  });
+});
+
+describe('slashCommandArgumentHint', () => {
+  const hint = (text: string) =>
+    slashCommandArgumentHint(text, text.length, commands);
+
+  test('the arguments still to come, needed and optional', () => {
+    expect(hint('/zdr ')).toBe('[switch]');
+    expect(hint('/remember ')).toBe('<name> <text>');
+    expect(hint('/remember launch-day ')).toBe('<text>');
+    expect(hint('/work ')).toBe('[action] [JSON for a Workspace action]');
+    expect(hint('/model default all ')).toBe('[apply it]');
+    expect(hint('/revoke ')).toBe('<ship> [dm or channel nest]');
+  });
+
+  test('nothing inside a word, past the arguments, in free text, or off the end', () => {
+    expect(hint('/stop ')).toBeNull();
+    expect(hint('/zdr on ')).toBeNull();
+    expect(hint('/zdr o')).toBeNull();
+    expect(hint('/zdr maybe ')).toBeNull();
+    expect(hint('/memory what ')).toBeNull();
+    expect(hint('/unknown ')).toBeNull();
+    expect(slashCommandArgumentHint('/zdr  ', 5, commands)).toBeNull();
+  });
+});
+
 describe('applySlashCommandArgument', () => {
   test('replaces the typed word and adds a space when more may follow', () => {
     const text = '/model de';
@@ -255,11 +355,13 @@ describe('applySlashCommandArgument', () => {
     });
   });
 
-  test('offers nothing for a word that is typed out in full', () => {
-    expect(completeSlashCommandArgument('/zdr on', 7, commands)).toBeNull();
-    expect(completeSlashCommandArgument('/zdr o', 6, commands)).not.toBeNull();
+  test('a word typed out in full stays listed, ahead of longer words it begins', () => {
+    expect(completeSlashCommandArgument('/zdr on', 7, commands)).toMatchObject({
+      query: 'on',
+      candidates: [{ value: 'on' }],
+    });
     expect(
-      completeSlashCommandArgument('/model default', 14, commands)
-    ).toBeNull();
+      completeSlashCommandArgument('/work task', 10, commands)?.candidates[0]
+    ).toMatchObject({ value: 'task' });
   });
 });
