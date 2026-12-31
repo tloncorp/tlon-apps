@@ -1,5 +1,6 @@
 ::  Parsers for slash commands, made from their declarations.
 /-  c=harness-command
+/+  cj=channel-json
 |%
 ::  A character between a command's words, and any other character.
 ++  white  (mask ~[' ' `@`9 `@`10 `@`13])
@@ -229,8 +230,7 @@
     [[%cmd %all [[%tell %confirm] ~]] ~]  `[%model %reset &]
   ==
 ::  A channel as its nest is written: kind/~host/name.
-++  nest
-  ;~((glue fas) (perk %chat %diary %heap ~) ;~(pfix sig fed:ag) sym)
+++  nest  nest-rule:dejs:cj
 ::  What /work is asked to do: nothing, which is its overview; one of its
 ::  actions, with the text after it; or a Workspace action by name, a term,
 ::  with its JSON.
