@@ -46,5 +46,17 @@
   $%  [%set =ship =commands]
       [%gone =ship]
   ==
+::  $answer: the values a bot offers for one argument of a command, or
+::  why there are none
+::
+::    .values: the bot runtime's list. steward carries it unread and
+::    bounds only its size
+::    %unavailable: the bot or its runtime did not answer
+::    %invalid: the answer was over the size limit
+::
++$  answer
+  $%  [%values values=json]
+      [%error reason=?(%unavailable %invalid)]
+  ==
 ++  v1  .
 --
