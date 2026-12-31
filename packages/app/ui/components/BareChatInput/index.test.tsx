@@ -1126,6 +1126,23 @@ describe('slash command arguments', () => {
       ).toHaveLength(0);
     });
 
+    test('on native a hint that does not fit keeps to the lines of the input', async () => {
+      mocks.platform = 'ios';
+      await mount({ slashCommandManifest });
+      act(() => input().props.onChangeText('/model '));
+      const layer = () =>
+        renderer.root.findAllByProps({ testID: 'SlashCommandHintLayer' })[0];
+      const lines = () =>
+        layer().findAll((node) => node.props.numberOfLines != null)[0].props
+          .numberOfLines;
+      expect(lines()).toBe(1);
+      // Two lines of 20 between paddings of 8.
+      act(() =>
+        layer().props.onLayout({ nativeEvent: { layout: { height: 56 } } })
+      );
+      expect(lines()).toBe(2);
+    });
+
     test('Enter accepts a candidate that changes the text', async () => {
       const keys = await selecting('/model d', 'default');
       await keys.press('Enter');

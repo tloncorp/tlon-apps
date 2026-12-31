@@ -197,6 +197,10 @@ interface Decoration {
   id: string;
 }
 
+// Transparent, but not zero: React Native on Android reads a text colour of
+// zero as unset and draws the text in the default colour.
+const UNSEEN_TEXT_COLOR = 'rgba(255,255,255,0)';
+
 interface TextWithDecorationsProps {
   text: string;
   mentions: Array<{ start: number; end: number; display: string; id: string }>;
@@ -255,7 +259,7 @@ function TextWithDecorations({
   sorted.forEach((decoration, index) => {
     if (unseen) {
       textParts.push(
-        <RawText key={`unseen-${index}`} color="rgba(0,0,0,0)">
+        <RawText key={`unseen-${index}`} color={UNSEEN_TEXT_COLOR}>
           {decoration.display}
         </RawText>
       );
@@ -539,6 +543,19 @@ function BareChatInput(
           MAX_NATIVE_INPUT_LINES * scaledLineHeight + inputPadding * 2
         )
       );
+  // The hint's layer wraps as the input does, but the text and the hint
+  // together may need a line more. Held to the input's lines, a hint that
+  // does not fit is cut on the last of them.
+  const [hintLayerHeight, setHintLayerHeight] = useState(0);
+  const handleHintLayerLayout = useCallback(
+    (event: LayoutChangeEvent) =>
+      setHintLayerHeight(event.nativeEvent.layout.height),
+    []
+  );
+  const hintLayerLines =
+    hintLayerHeight <= minimumInputHeight + 1
+      ? 1
+      : Math.round((hintLayerHeight - inputPadding * 2) / scaledLineHeight);
   const inputRef = useRef<TextInputInstance>(null);
   const runSendMessageRef = useRef<((isEdit: boolean) => void) | null>(null);
   const pendingAutocorrectSendRef = useRef<{ isEdit: boolean } | null>(null);
@@ -1903,20 +1920,23 @@ function BareChatInput(
               justifyContent="center"
               overflow="hidden"
               pointerEvents="none"
+              onLayout={handleHintLayerLayout}
+              testID="SlashCommandHintLayer"
             >
               <RawText
+                numberOfLines={hintLayerLines}
                 paddingHorizontal={inputPadding}
                 fontSize={getFontSize('$m')}
                 lineHeight={inputLineHeight}
                 includeFontPadding={false}
                 letterSpacing={-0.032}
-                color="rgba(0,0,0,0)"
+                color={UNSEEN_TEXT_COLOR}
               >
                 <TextWithDecorations
                   text={controlledText}
                   mentions={mentions}
                   commandLength={commandLength}
-                  textColor="rgba(0,0,0,0)"
+                  textColor={UNSEEN_TEXT_COLOR}
                   unseen
                 />
                 <Text color="$tertiaryText" testID="SlashCommandHint">
