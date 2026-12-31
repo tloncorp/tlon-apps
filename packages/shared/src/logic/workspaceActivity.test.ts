@@ -240,6 +240,20 @@ describe('placeWorkspaceActivityLines', () => {
     expect(placed.trailing).toEqual([]);
   });
 
+  test('uses the first post tied at the exact closing time', () => {
+    const placed = placeWorkspaceActivityLines(
+      [line],
+      [
+        { id: 'later', sentAt: line.closesAt + 1 },
+        { id: 'first', sentAt: line.closesAt },
+        { id: 'before', sentAt: line.closesAt - 1 },
+        { id: 'second', sentAt: line.closesAt },
+      ]
+    );
+    expect([...placed.beforePost]).toEqual([['first', [line]]]);
+    expect(placed.trailing).toEqual([]);
+  });
+
   test('a line newer than every post trails the chat', () => {
     const placed = placeWorkspaceActivityLines(
       [line],
@@ -312,6 +326,64 @@ describe('placeWorkspaceActivityLines', () => {
     expect(trailing[0].parentId).toBeNull();
   });
 
+  test('interleaved threads keep post ties and newest-line author order', () => {
+    const reply = (parentId: string, minute: number, authorId: string) =>
+      post({ type: 'reply', parentId, sentAt: minute * MIN, authorId });
+    const posts = [
+      reply('a', 1, '~ten'),
+      reply('b', 2, '~bus'),
+      reply('c', 2, '~nec'),
+      reply('a', 4, '~bus'),
+      reply('b', 5, '~nec'),
+      reply('c', 7, '~ten'),
+    ];
+    const rows = groupWorkspaceActivity([...posts, post({ sentAt: 6 * MIN })]);
+    const opts = { now: 60 * MIN, mainChatId: 'main' };
+    const lines = getWorkspaceActivityLines(rows, opts);
+    const { trailing } = placeWorkspaceActivityLines(lines, []);
+    expect(countWorkspaceActivityLines(lines)).toBe(2);
+    expect(trailing[0]).toBe(lines[2]);
+    expect(trailing[1]).toEqual({
+      ...lines[0],
+      parentId: null,
+      posts,
+      authorIds: ['~ten', '~nec', '~bus'],
+      lastAt: 7 * MIN,
+      closesAt: 7 * MIN + QUIET,
+    });
+    expect(
+      getLatestWorkspaceActivityLine(rows, { ...opts, lastPostSentAt: null })
+    ).toEqual(trailing[1]);
+    expect(lines[0].posts).toEqual([posts[0], posts[3]]);
+  });
+
+  test('the last input wins a closing tie, with mentions kept separate', () => {
+    const [first] = groupWorkspaceActivity([post({ sentAt: MIN })]);
+    const [other] = groupWorkspaceActivity([
+      post({ sentAt: MIN, channelId: 'chat/~zod/other' }),
+    ]);
+    const [older] = groupWorkspaceActivity([post({ sentAt: 0 })]);
+    const [mention] = groupWorkspaceActivity(
+      [post({ sentAt: MIN, content: '[{"ship":"~zod"}]' })],
+      { currentUserId: ME }
+    );
+    const options = {
+      now: MIN + QUIET,
+      mainChatId: 'main',
+      lastPostSentAt: null,
+    };
+    expect(getLatestWorkspaceActivityLine([first, other, older], options)).toBe(
+      other
+    );
+    expect(
+      getLatestWorkspaceActivityLine([other, first, older], options)?.posts
+    ).toEqual([...older.posts, ...first.posts]);
+    expect(getLatestWorkspaceActivityLine([first, mention], options)).toBe(
+      mention
+    );
+    expect(countWorkspaceActivityLines([older, first, mention, other])).toBe(3);
+  });
+
   test('every line trails an empty chat', () => {
     const placed = placeWorkspaceActivityLines([line], []);
     expect(placed.beforePost.size).toBe(0);
@@ -343,7 +415,9 @@ describe('workspace activity across days', () => {
     const { beforePost, trailing } = placeWorkspaceActivityLines(
       lines([post({ sentAt: lastAt })]),
       [
+        { id: 'sameDay', sentAt: lastAt + MIN },
         { id: 'first', sentAt: afterMidnight },
+        { id: 'tied', sentAt: afterMidnight },
         { id: 'second', sentAt: new Date(2026, 11, 15, 0, 20).getTime() },
       ],
       { hasOlderPosts: false }
@@ -591,5 +665,53 @@ describe('unread lines in the main chat', () => {
     expect(designMessages).toHaveLength(2);
     // Design's messages, its thread, and Plans.
     expect(countWorkspaceActivityLines(lines)).toBe(3);
+  });
+
+  test('bulk unreads keep the first mark for each channel and thread', () => {
+    const reply = (channelId: string, parentId: string, sentAt: number) =>
+      post({ type: 'reply', channelId, parentId, sentAt, receivedAt: 42 });
+    const history = groupWorkspaceActivity([
+      ...burst(40, { channelId: 'a', every: QUIET }),
+      reply('a', 'b:c', 40 * QUIET),
+      reply('a:b', 'c', 41 * QUIET),
+      reply('a', 'c', 42 * QUIET),
+      reply('', '', 43 * QUIET),
+    ]);
+    const marks = {
+      channels: [
+        { channelId: 'a', countWithoutThreads: 0, count: 5 },
+        { channelId: 'a', countWithoutThreads: 1 },
+        { channelId: '', countWithoutThreads: 1 },
+      ],
+      threads: [
+        { channelId: 'a', threadId: 'b:c', count: 0 },
+        { channelId: 'a', threadId: 'b:c', count: 1 },
+        {
+          channelId: 'a:b',
+          threadId: 'c',
+          count: 1,
+          firstUnreadPostReceivedAt: 42,
+        },
+        {
+          channelId: 'a',
+          threadId: 'c',
+          count: 1,
+          firstUnreadPostReceivedAt: 43,
+        },
+        ...Array.from({ length: 20 }, (_, i) => ({
+          channelId: 'a',
+          threadId: String(i),
+          count: 1,
+        })),
+      ],
+    };
+    const options = { now: 44 * QUIET, mainChatId: MAIN, unreads: marks };
+    const lines = getUnreadWorkspaceActivityLines(history, options);
+    expect(lines.map((line) => line.lastAt)).toEqual([41 * QUIET, 43 * QUIET]);
+    expect(lines).toEqual(
+      getWorkspaceActivityLines(history, options).filter((line) =>
+        isWorkspaceActivityRowUnread(line, marks)
+      )
+    );
   });
 });
