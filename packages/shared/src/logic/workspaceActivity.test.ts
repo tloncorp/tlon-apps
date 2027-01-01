@@ -240,6 +240,27 @@ describe('placeWorkspaceActivityLines', () => {
     expect(placed.trailing).toEqual([]);
   });
 
+  test('newest-first lines go before the first tied post at their close time', () => {
+    const start = new Date(2026, 11, 14, 12).getTime();
+    const [newer, older] = groupWorkspaceActivity(
+      burst(2, { start, every: QUIET })
+    );
+    const { beforePost, trailing } = placeWorkspaceActivityLines(
+      [newer, older],
+      [
+        { id: 'latest', sentAt: newer.closesAt },
+        { id: 'z', sentAt: older.closesAt },
+        { id: 'a', sentAt: older.closesAt },
+        { id: 'previous', sentAt: older.closesAt - 1 },
+      ]
+    );
+    expect([...beforePost.entries()]).toEqual([
+      ['latest', [newer]],
+      ['z', [older]],
+    ]);
+    expect(trailing).toEqual([]);
+  });
+
   test('a line newer than every post trails the chat', () => {
     const placed = placeWorkspaceActivityLines(
       [line],
@@ -310,6 +331,47 @@ describe('placeWorkspaceActivityLines', () => {
       'New mention',
     ]);
     expect(trailing[0].parentId).toBeNull();
+    expect(countWorkspaceActivityLines(rows)).toBe(2);
+  });
+
+  test('overlapping threads keep tied posts in row order and authors newest first', () => {
+    const start = new Date(2026, 11, 14, 12).getTime();
+    const reply = (id: string, parentId: string, authorId: string, n: number) =>
+      post({ id, type: 'reply', parentId, authorId, sentAt: start + n * MIN });
+    const rows = groupWorkspaceActivity([
+      reply('a', 'two', '~zod', 0),
+      reply('z', 'one', '~ten', 0),
+      reply('b', 'one', '~bus', 3),
+      post({ sentAt: start + 4 * MIN }),
+      reply('c', 'three', '~zod', 4),
+      reply('d', 'two', '~ten', 5),
+      reply('e', 'three', '~nec', 6),
+    ]);
+    const original = structuredClone(rows);
+    const { trailing } = placeWorkspaceActivityLines(rows, []);
+    const [single, merged] = trailing;
+    expect(single).toBe(rows[2]);
+    expect(merged.posts.map((item) => item.id)).toEqual([
+      'z',
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    expect(merged.authorIds).toEqual(['~nec', '~zod', '~ten', '~bus']);
+    expect(merged.key).toBe(rows[3].key);
+    expect(merged.parentId).toBeNull();
+    expect(merged.closesAt).toBe(rows[0].closesAt);
+    expect(countWorkspaceActivityLines(rows)).toBe(2);
+    expect(
+      getLatestWorkspaceActivityLine(rows, {
+        now: start + 60 * MIN,
+        mainChatId: 'main',
+        lastPostSentAt: null,
+      })
+    ).toEqual(merged);
+    expect(rows).toEqual(original);
   });
 
   test('every line trails an empty chat', () => {
@@ -493,6 +555,7 @@ describe('files and notes', () => {
   test('every note is a row of its own, and stays one in the main chat', () => {
     const rows = groupWorkspaceActivity([note('1', 0), note('2', MIN)]);
     expect(rows).toHaveLength(2);
+    expect(countWorkspaceActivityLines(rows)).toBe(2);
     const { trailing } = placeWorkspaceActivityLines(
       getWorkspaceActivityLines(rows, { now: 60 * MIN, mainChatId: 'main' }),
       []
@@ -521,6 +584,7 @@ describe('files and notes', () => {
       '2 new files',
     ]);
     expect(trailing[1].posts.map((item) => item.id)).toEqual(['1', '3']);
+    expect(countWorkspaceActivityLines(rows)).toBe(2);
   });
 });
 
@@ -576,6 +640,84 @@ describe('unread lines in the main chat', () => {
       })
     ).toEqual([]);
   });
+
+  test.each([0, 40])(
+    'uses the first matching channel and thread marks with %i old threads',
+    (older) => {
+      const activity = groupWorkspaceActivity([
+        post({ sentAt: 0, channelId: 'a' }),
+        post({ sentAt: 1, channelId: 'a', type: 'reply', parentId: 'root' }),
+        post({ sentAt: 2, channelId: 'b', type: 'reply', parentId: 'root' }),
+        post({ sentAt: 3, channelId: 'b' }),
+      ]);
+      const lines = getUnreadWorkspaceActivityLines(activity, {
+        now,
+        mainChatId: MAIN,
+        unreads: {
+          channels: [
+            { channelId: 'a', countWithoutThreads: 1 },
+            { channelId: 'a', countWithoutThreads: 0 },
+          ],
+          threads: [
+            ...Array.from({ length: older }, (_, i) => ({
+              channelId: 'a',
+              threadId: `old-${i}`,
+              count: 0,
+            })),
+            { channelId: null, threadId: 'root', count: 1 },
+            { channelId: 'a', threadId: 'root', count: null },
+            { channelId: 'a', threadId: 'root', count: 1 },
+            { channelId: 'b', threadId: 'root', count: 1 },
+            { channelId: 'b', threadId: null, count: 1 },
+          ],
+        },
+      });
+      expect(lines.map((line) => [line.channelId, line.parentId])).toEqual([
+        ['a', null],
+        ['b', 'root'],
+      ]);
+    }
+  );
+
+  test.each([0, 40])(
+    'checks each line against its receipt boundary with %i old threads',
+    (older) => {
+      const replies = burst(4, {
+        type: 'reply',
+        parentId: 'root',
+        every: QUIET,
+      });
+      replies[0].receivedAt = 2 * QUIET;
+      const lines = getUnreadWorkspaceActivityLines(
+        groupWorkspaceActivity(replies),
+        {
+          now: 4 * QUIET,
+          mainChatId: MAIN,
+          unreads: {
+            channels: [],
+            threads: [
+              ...Array.from({ length: older }, (_, i) => ({
+                channelId: replies[0].channelId,
+                threadId: `old-${i}`,
+                count: 0,
+              })),
+              {
+                channelId: replies[0].channelId,
+                threadId: 'root',
+                count: 3,
+                firstUnreadPostReceivedAt: 2 * QUIET,
+              },
+            ],
+          },
+        }
+      );
+      expect(lines.map((line) => line.firstAt)).toEqual([
+        0,
+        2 * QUIET,
+        3 * QUIET,
+      ]);
+    }
+  );
 
   test('a channel counts once however many of its lines are unread', () => {
     const later = groupWorkspaceActivity(burst(1, { start: 40 * MIN }));
